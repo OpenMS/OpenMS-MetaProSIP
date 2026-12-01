@@ -72,9 +72,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Linux first; macOS (macos-15, xcode) and Windows (windows-2025, cl.exe) as in
-        # OpenMS-TOPP-GUI once the Linux build is green.
         include:
+          - os: windows-2025
+            compiler: cl.exe
+          - os: macos-15
+            compiler: xcode
           - os: ubuntu-24.04
             compiler: g++
     runs-on: ${{ matrix.os }}
