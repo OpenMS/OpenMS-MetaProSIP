@@ -1,0 +1,38 @@
+name: "Nightly"
+
+# Every night OpenMS-MetaProSIP is built and tested against the current OpenMS
+# develop branch, built from source. The CI of OpenMS no longer compiles MetaProSIP,
+# so this is where a change of the OpenMS API that breaks MetaProSIP shows up. Each
+# run also refreshes the cached build of OpenMS develop that the pull requests of
+# this repository use.
+#
+# Triggers:
+#  - schedule: the source build and tests against OpenMS develop.
+#  - workflow_dispatch: the same against a given OpenMS branch, tag or commit.
+on:
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+    inputs:
+      core_ref:
+        description: "Branch, tag or commit of OpenMS/OpenMS to build and test against"
+        type: string
+        default: "develop"
+
+permissions:
+  contents: read
+
+# One run at a time, the next one waiting (the runs refresh the cached core).
+concurrency:
+  group: nightly-openms-core
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: "Test against OpenMS ${{ inputs.core_ref || 'develop' }}"
+    uses: ./.github/workflows/test.yml
+    with:
+      core_mode: source
+      core_ref: ${{ inputs.core_ref || 'develop' }}
+      core_exact: true
+    secrets: inherit

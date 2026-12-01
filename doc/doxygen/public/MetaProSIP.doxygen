@@ -1,0 +1,28 @@
+// Copyright (c) 2002-present, OpenMS Inc. -- EKU Tuebingen, ETH Zurich, and FU Berlin
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// --------------------------------------------------------------------------
+// $Maintainer: Timo Sachsenberg $
+// $Authors: Timo Sachsenberg $
+// --------------------------------------------------------------------------
+
+/**
+  @mainpage %OpenMS MetaProSIP documentation
+
+  MetaProSIP detects labeled peptides in protein-SIP experiments and infers their stable
+  isotope incorporation (relative isotope abundance, labeling ratio). It is developed in the
+  repository <a href="https://github.com/OpenMS/OpenMS-MetaProSIP">OpenMS-MetaProSIP</a> and is
+  built and installed on top of an %OpenMS installation of the same version (the %OpenMS
+  library, the other TOPP tools and the shared data come from there).
+
+  All aspects of using %OpenMS (installation, workflows, user tutorials) are described on the
+  <a href="https://openms.readthedocs.io/en/latest/index.html">%OpenMS ReadTheDocs website</a>.
+  The documentation of the %OpenMS library and of all other TOPP tools is the
+  <a href="https://archive.openms.de/openms/Documentation/release/latest/html/index.html">%OpenMS API reference</a>
+  (<a href="https://archive.openms.de/openms/Documentation/nightly/latest/html/index.html">nightly</a>).
+
+  <H3>TOPP tools</H3>
+  <UL>
+    <LI> @subpage TOPP_MetaProSIP - Detect labeled peptides from protein-SIP experiments.
+  </UL>
+*/
