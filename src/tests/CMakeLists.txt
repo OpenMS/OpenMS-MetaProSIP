@@ -71,22 +71,8 @@ if(NOT EXISTS "${OPENMS_FUZZYDIFF}")
                  "the tests that compare output files are left out.")
 endif()
 
-## FuzzyDiff reads the tool registry of its own installation. If that installation still
-## contains MetaProSIP, it lists the tool as well, and FuzzyDiff fails on the duplicate name
-## whenever the registry of this build is added (cmake/find_openms.cmake checks the same for
-## the core itself).
-file(GLOB _topp_bin_registries "${OPENMS_TOPP_BIN_DIR}/../share/OpenMS/TOOLS/*.tsv")
-list(FILTER _topp_bin_registries EXCLUDE REGEX "/MetaProSIP\\.tsv$")
-foreach(_registry IN LISTS _topp_bin_registries)
-  file(STRINGS "${_registry}" _metaprosip_in_registry REGEX "^MetaProSIP\t")
-  if(_metaprosip_in_registry)
-    message(WARNING "The tool registry of the TOPP tools in OPENMS_TOPP_BIN_DIR, ${_registry}, lists "
-            "MetaProSIP (an OpenMS that still contains it). Point OPENMS_TOPP_BIN_DIR to the TOPP tools "
-            "of an OpenMS from after MetaProSIP moved to this repository.")
-  endif()
-endforeach()
-unset(_topp_bin_registries)
-unset(_metaprosip_in_registry)
+## FuzzyDiff runs without the registry of this build (NO_REGISTRY, src/tests/topp), so the
+## registry of its own installation cannot clash with MetaProSIP.tsv.
 
 #------------------------------------------------------------------------------
 # Tests of the TOPP tools of this repository

@@ -22,6 +22,10 @@ set(CPACK_RPM_PACKAGE_REQUIRES "openms = ${CPACK_PACKAGE_VERSION}")
 ## Until 3.7.0 the package openms contained MetaProSIP.
 set(CPACK_RPM_PACKAGE_CONFLICTS "openms < 3.7.0")
 set(CPACK_RPM_PACKAGE_DEBUG ON)
+## The binary can reach the staging tree with empty RUNPATH entries, which the loader reads
+## as the current working directory (cmake/cpack_clean_runpath.cmake explains how); as for
+## the DEB, the script removes them.
+list(APPEND CPACK_PRE_BUILD_SCRIPTS "${CMAKE_CURRENT_LIST_DIR}/cpack_clean_runpath.cmake")
 set(CPACK_COMPONENTS_ALL ${OPENMS_METAPROSIP_COMPONENT})
 if(ENABLE_DOCS)
   list(APPEND CPACK_COMPONENTS_ALL doc_metaprosip)

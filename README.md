@@ -19,7 +19,7 @@ src/topp/MetaProSIP.cpp` goes back to 2014).
 
 ## Building
 
-Requirements: CMake 3.24+, a C++23 compiler (the minimum versions of OpenMS), the Boost
+Requirements: CMake 3.24+, Ninja (or pass another generator to `-G`), a C++23 compiler (the minimum versions of OpenMS), the Boost
 headers (MetaProSIP uses Boost.Math; Boost is private to the OpenMS library), and an
 OpenMS installation of the version in `CMakeLists.txt` that does **not** contain MetaProSIP
 itself (OpenMS after the move).
