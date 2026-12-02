@@ -157,13 +157,16 @@ jobs:
         shell: bash
         env:
           PRESET: ${{ steps.build.outputs.preset }}
-          TOOL_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          # the commit that was checked out and built: on a pull request the merge commit
+          # (refs/pull/N/merge), whose sources and test references the binary matches
+          TOOL_COMMIT: ${{ github.sha }}
+          TOOL_PR_HEAD: ${{ github.event.pull_request.head.sha }}
           CORE_COMMIT: ${{ steps.core.outputs.commit }}
           CORE_FULLSTRING: ${{ steps.core.outputs.version_fullstring }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           python3 tools/ci/payload.py create --build-dir "build/$PRESET" --out-dir "$RUNNER_TEMP/payload" \
-            --tool-commit "$TOOL_COMMIT" --core-commit "$CORE_COMMIT" \
+            --tool-commit "$TOOL_COMMIT" --tool-pr-head "$TOOL_PR_HEAD" --core-commit "$CORE_COMMIT" \
             --core-fullstring "$CORE_FULLSTRING" --run-url "$RUN_URL"
 
       # The payload as a user gets it: installed into the prefix of the core it was

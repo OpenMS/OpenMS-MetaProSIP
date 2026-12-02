@@ -64,7 +64,8 @@ CI on Linux x64 also publishes the artifact `MetaProSIP-payload-Linux-X64`, whic
 OpenMS-Distribution can install instead of building MetaProSIP again
 (`tools/ci/payload.py`): the install component `MetaProSIP` (executable, tool registry,
 license), stripped, with the RUNPATH of an installation (`$ORIGIN/../lib/`), and a JSON file
-with the tool commit, the platform, the file inventory with checksums, the payload checksum,
+with the commit that was built (on a pull request the merge commit, and the head of the
+pull request), the platform, the file inventory with checksums, the payload checksum,
 and the core it was built against (version and the GNU build IDs of the core libraries the
 executable links). Before it is uploaded, CI installs it into the prefix of that core and
 reproduces the reference CSVs with the installed tool (`tools/ci/test_installed.sh`).

@@ -9,8 +9,8 @@
 """The runtime payload of MetaProSIP: what an installer of OpenMS and its add-ons
 (OpenMS/OpenMS-Distribution) takes from this repository instead of building it again.
 
-  payload.py create --build-dir <build> --out-dir <dir> [--tool-commit ...] [--core-commit ...]
-                    [--core-fullstring ...] [--run-url ...]
+  payload.py create --build-dir <build> --out-dir <dir> [--tool-commit ...] [--tool-pr-head ...]
+                    [--core-commit ...] [--core-fullstring ...] [--run-url ...]
       Installs the CMake install component MetaProSIP of <build> (stripped) into a fresh
       directory, sets the RUNPATH of the executables to the libraries of the prefix it is
       installed into ($ORIGIN/../lib/), and writes
@@ -154,14 +154,18 @@ def create(args):
             for f in files:
                 tar.add(os.path.join(stage, f), arcname=f, filter=normalize, recursive=False)
 
+        tool = {
+            "repository": os.environ.get("GITHUB_REPOSITORY", "OpenMS/OpenMS-MetaProSIP"),
+            # the commit that was built (on a pull request: the merge commit refs/pull/N/merge)
+            "commit": args.tool_commit,
+            "ref": os.environ.get("GITHUB_REF", ""),
+        }
+        if args.tool_pr_head:
+            tool["pull_request_head"] = args.tool_pr_head
         metadata = {
             "format": PAYLOAD_FORMAT,
             "component": COMPONENT,
-            "tool": {
-                "repository": os.environ.get("GITHUB_REPOSITORY", "OpenMS/OpenMS-MetaProSIP"),
-                "commit": args.tool_commit,
-                "ref": os.environ.get("GITHUB_REF", ""),
-            },
+            "tool": tool,
             "platform": {"os": platform.system(), "arch": platform.machine()},
             "core": {
                 "commit": args.core_commit,
@@ -200,7 +204,8 @@ def main():
     c = sub.add_parser("create")
     c.add_argument("--build-dir", required=True)
     c.add_argument("--out-dir", required=True)
-    c.add_argument("--tool-commit", default="")
+    c.add_argument("--tool-commit", default="", help="the commit that was built")
+    c.add_argument("--tool-pr-head", default="", help="on a pull request: its head commit (informational)")
     c.add_argument("--core-commit", default="")
     c.add_argument("--core-fullstring", default="")
     c.add_argument("--run-url", default="")
