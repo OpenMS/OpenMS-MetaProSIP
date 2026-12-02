@@ -53,6 +53,10 @@ function(openms_metaprosip_test_environment)
   set(_env "OPENMS_DATA_PATH=${OPENMS_DATA_DIR}")
   if(OPENMS_METAPROSIP_TEST_REGISTRY_PATH AND NOT _arg_NO_REGISTRY)
     list(APPEND _env "OPENMS_TOOL_REGISTRY_PATH=${OPENMS_METAPROSIP_TEST_REGISTRY_PATH}")
+  else()
+    ## not one inherited from the environment of ctest either (e.g. exported for running the
+    ## build tree by hand): it would register MetaProSIP a second time
+    set_property(TEST ${_arg_UNPARSED_ARGUMENTS} APPEND PROPERTY ENVIRONMENT_MODIFICATION "OPENMS_TOOL_REGISTRY_PATH=unset:")
   endif()
   set_property(TEST ${_arg_UNPARSED_ARGUMENTS} APPEND PROPERTY ENVIRONMENT ${_env})
   if(WIN32)

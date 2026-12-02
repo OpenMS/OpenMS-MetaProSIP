@@ -72,7 +72,7 @@ MetaProSIP -in_mzML <centroided spectra>.mzML -in_fasta <database>.fasta \
            -out_csv <results>.csv -out_peptide_centric_csv <peptide results>.csv
 ```
 
-`MetaProSIP --help` lists all parameters. The plots of the optional quality report are
+`MetaProSIP --help` lists the common parameters, `MetaProSIP --helphelp` all of them (including the advanced ones such as `qc_output_directory`). The plots of the optional quality report are
 made with R (`-r_executable`, packages `gplots`), whose scripts MetaProSIP writes itself.
 
 ## Citation

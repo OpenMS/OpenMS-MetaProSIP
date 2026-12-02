@@ -184,6 +184,13 @@ public:
   {
   }
 
+  /// The documentation of MetaProSIP is not part of the OpenMS documentation (the default of
+  /// TOPPBase): MetaProSIP is developed and documented in its own repository.
+  std::string getDocumentationURL() const override
+  {
+    return "https://github.com/OpenMS/OpenMS-MetaProSIP";
+  }
+
 struct RateScorePair
 {
   double rate = -1.;
@@ -512,7 +519,8 @@ public:
 
     for (Size i = 0; i != binned_ria[0].size(); ++i)
     {
-      std::string label =StringUtils::toStr(i * (100 / binned_ria[0].size())) + "%-" + StringUtils::toStr((i + 1) * (100 / binned_ria[0].size())) + "%";
+      const double bin_width = 100.0 / binned_ria[0].size();
+      std::string label = StringUtils::toStr(std::lround(i * bin_width)) + "%-" + StringUtils::toStr(std::lround((i + 1) * bin_width)) + "%";
       col_labels.push_back(label);
     }
 
@@ -541,7 +549,8 @@ public:
 
     if (file_extension == "png")
     {
-      current_script.addLine("png('" + tmp_path + "/" + filename + "', width=1000, height=" + StringUtils::toStr(10 * binned_ria.size()) + ")");
+      // at least 200 pixels high, so that a heat map of one or a few peptides is readable
+      current_script.addLine("png('" + tmp_path + "/" + filename + "', width=1000, height=" + StringUtils::toStr(std::max<Size>(200, 10 * binned_ria.size())) + ")");
     }
     else if (file_extension == "svg")
     {
@@ -565,7 +574,19 @@ public:
 
     std::string col_labels_string = StringUtils::concatenate(col_labels, "\",\"");
 
+    // heatmap.2 needs at least two rows and two columns (one peptide, or heatmap_bins 1):
+    // plot those with image() of base R instead
+    current_script.addLine("if (nrow(mdat) >= 2 && ncol(mdat) >= 2) {");
     current_script.addLine(R"(heatmap.2(mdat, dendrogram="none", col=colorRampPalette(c("black","red")), Rowv=FALSE, Colv=FALSE, key=FALSE, labRow=)" + labRowString + ",labCol=c(\"" + col_labels_string + R"("),trace="none", density.info="none"))");
+    current_script.addLine("} else {");
+    current_script.addLine("par(mar=c(6,10,2,2))");
+    current_script.addLine(R"(image(x=seq_len(ncol(mdat)), y=seq_len(nrow(mdat)), z=t(mdat), col=colorRampPalette(c("black","red"))(64), axes=FALSE, xlab="", ylab=""))");
+    current_script.addLine("axis(1, at=seq_len(ncol(mdat)), labels=c(\"" + col_labels_string + "\"), las=2)");
+    if (!row_labels.empty())
+    {
+      current_script.addLine("axis(2, at=seq_len(nrow(mdat)), labels=" + labRowString + ", las=1)");
+    }
+    current_script.addLine("}");
 
     current_script.addLine("tmp<-dev.off()");
     current_script.store(tmp_path + "/" + script_filename);
@@ -1369,12 +1390,18 @@ public:
 
     Matrix<double> basis_matrix(isotopic_intensities.size(), n_bins);
 
+    if (patterns.size() < n_bins)
+    {
+      throw Exception::InvalidSize(__FILE__, __LINE__, OPENMS_PRETTY_FUNCTION, patterns.size(),
+                                   "fewer isotopic patterns than rate bins of the decomposition (" + StringUtils::toStr(n_bins) + ")");
+    }
+
     for (Size row = 0; row != isotopic_intensities.size(); ++row)
     {
       for (Size col = 0; col != n_bins; ++col)
       {
         const vector<double>& pattern = patterns[col].second;
-        if (row <= n_bins)
+        if (row <= n_bins && row < pattern.size())
         {
           basis_matrix(row, col) = pattern[row];
         }
@@ -1417,10 +1444,10 @@ public:
       S_err += pow(isotopic_intensities[row] - predicted, 2);
     }
 
-    for (Size row = 0; row != 5; ++row)
+    for (Size row = 0; row != std::min<Size>(5, isotopic_intensities.size()); ++row)
     {
       double predicted = 0;
-      for (Size col = 0; col != 3; ++col)
+      for (Size col = 0; col != std::min<Size>(3, n_bins); ++col)
       {
         predicted += basis_matrix(row, col) * beta(col, 0);
       }
@@ -1849,7 +1876,10 @@ public:
 
     // calculate isotope distribution for a given peptide and varying incoperation rates
     // modification of isotope distribution in static ElementDB
-    for (double abundance = 0.0; abundance < 100.0 - 1e-8; abundance += 100.0 / (double)element_count)
+    // one pattern per isotopic trace, i.e. two per oxygen (18O is 2 Da heavier than 16O), as in
+    // calculateIsotopePatternsFor18ORange: the decomposition and the correlation use 2 * element_count
+    // rate bins for oxygen
+    for (double abundance = 0.0; abundance < 100.0 - 1e-8; abundance += 100.0 / (2.0 * element_count))
     {
       double a = abundance / 100.0;
       IsotopeDistribution isotopes;
@@ -2013,28 +2043,20 @@ public:
       }
       OPENMS_LOG_INFO << " success" << std::endl;
     }
-    // check dependencies
-    OPENMS_LOG_INFO << "Checking R dependencies. If package is not found we will try to install it in your temp directory...";
+    // check dependencies. Missing packages are reported, never installed: installing would
+    // download and run code (and update unrelated packages) as a side effect of a QC report.
+    OPENMS_LOG_INFO << "Checking R dependencies...";
     TextFile current_script;
-    current_script.addLine("LoadOrInstallPackage <-function(x)");
-    current_script.addLine("{");
-    current_script.addLine("  x <-as.character(substitute(x))");
-    current_script.addLine("  if (isTRUE(x %in%.packages(all.available = TRUE)))");
-    current_script.addLine("  {");
-    current_script.addLine("    eval(parse(text = paste(\"library(\", x, \")\", sep = \"\")))");
-    current_script.addLine("  }");
-    current_script.addLine("  else");
-    current_script.addLine("  {");
-    current_script.addLine("    options(repos = structure(c(CRAN = \"http://cran.rstudio.com/\")))");
-    current_script.addLine("    update.packages()");
-    current_script.addLine("    eval(parse(text = paste(\"install.packages('\", x, \"')\", sep = \"\")))");
-    current_script.addLine("    eval(parse(text = paste(\"library(\", x, \")\", sep = \"\")))");
-    current_script.addLine("  }");
-    current_script.addLine("}");
+    current_script.addLine("missing <- character(0)");
     for (StringList::const_iterator it = package_names.begin(); it != package_names.end(); ++it)
     {
-      current_script.addLine("LoadOrInstallPackage(" + *it + ")");
+      current_script.addLine("if (!requireNamespace(\"" + *it + "\", quietly = TRUE)) missing <- c(missing, \"" + *it + "\")");
     }
+    current_script.addLine("if (length(missing) > 0)");
+    current_script.addLine("{");
+    current_script.addLine("  message(\"Missing R packages: \", paste(missing, collapse = \", \"), \". Install them in R, e.g. install.packages(c(\\\"\", paste(missing, collapse = \"\\\", \\\"\"), \"\\\")).\")");
+    current_script.addLine("  quit(status = 1)");
+    current_script.addLine("}");
 
     current_script.store(script_filename);
 
@@ -2043,7 +2065,7 @@ public:
 
     if (state != ExternalProcess::RETURNSTATE::SUCCESS)
     {
-      OPENMS_LOG_ERROR << "\nProblem finding all R dependencies. Check if R and following libraries are installed:" << std::endl;
+      OPENMS_LOG_ERROR << "\nProblem finding all R dependencies. Check if R and the following libraries are installed (" << StringUtils::concatenate(package_names, ", ") << "):" << std::endl;
       for (TextFile::ConstIterator line_it = current_script.begin(); line_it != current_script.end(); ++line_it)
       {
         OPENMS_LOG_ERROR << *line_it  << std::endl;
@@ -2121,6 +2143,7 @@ protected:
     registerDoubleOption_("decomposition_threshold", "<tol>", 0.7, "Minimum R-squared of decomposition that must be achieved for a peptide to be reported.", false, true);
 
     registerDoubleOption_("weight_merge_window", "<tol>", 5.0, "Decomposition coefficients within +- this rate window will be combined", false, true);
+    setMinFloat_("weight_merge_window", 0.0);
 
     registerDoubleOption_("min_correlation_distance_to_averagine", "<tol>", -1.0, "Minimum difference in correlation between incorporation pattern and averagine pattern. Positive values filter all RIAs passing the correlation threshold but that also show a better correlation to an averagine peptide. Disabled for values <= -1", false, true);
 
@@ -2339,8 +2362,11 @@ protected:
         }
       }
 
-      // remove correlations with only very few peaks
-      if ((double)zeros / (double)std::distance(intensities_begin, intensities_end) > min_observed_peak_fraction)
+      // remove correlations with only very few peaks: the fraction of observed (non-zero) peaks
+      // of the pattern must reach observed_peak_fraction; an empty window has none
+      const Size n_peaks = std::distance(intensities_begin, intensities_end);
+      const double observed_fraction = n_peaks == 0 ? 0.0 : 1.0 - (double)zeros / (double)n_peaks;
+      if (observed_fraction < min_observed_peak_fraction)
       {
         map_rate_to_correlation_score[rate] = 0;
         continue;
@@ -2591,7 +2617,7 @@ protected:
     for (Size i = 1; i <= n_scans; ++i)
     {
       double rt_after = max_trace_int_rt;
-      if (max_trace_int_idx < mono_trace.size() - (Int)i)
+      if (max_trace_int_idx + i < mono_trace.size())
       {
         rt_after = mono_trace[max_trace_int_idx + i].getRT();
       }
@@ -2675,12 +2701,8 @@ protected:
         double int_sum = 0;
         MapRateToScoreType::const_iterator low = map_rate_to_decomposition_weight.lower_bound(rate - weight_merge_window - 1e-4);
         MapRateToScoreType::const_iterator high = map_rate_to_decomposition_weight.lower_bound(rate + weight_merge_window + 1e-4);
+        // [low, high) holds the coefficients within +- weight_merge_window (1e-4 tolerance)
         for (; low != high; ++low)
-        {
-          int_sum += low->second;
-        }
-
-        if (low != map_rate_to_decomposition_weight.end())
         {
           int_sum += low->second;
         }
@@ -2857,13 +2879,9 @@ protected:
       }
 
       // Sum up decomposition intensities for quantification in merge window
+      // [low, high) holds the coefficients within +- weight_merge_window (1e-4 tolerance)
       double int_sum = 0;
       for (; low != high; ++low)
-      {
-        int_sum += low->second;
-      }
-
-      if (low != map_rate_to_decomposition_weight.end())
       {
         int_sum += low->second;
       }
@@ -3249,6 +3267,12 @@ protected:
         {
           OPENMS_LOG_WARN << "Empty peptide hit encountered on feature. Ignoring." << endl;
         }
+      }
+
+      // all identifications of this feature had empty hit lists
+      if (tmp_pepid.getHits().empty())
+      {
+        continue;
       }
 
       tmp_pepid.sort();

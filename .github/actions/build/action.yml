@@ -114,7 +114,10 @@ runs:
     - name: Extract the PR Number or Branch Name
       id: pr
       shell: bash
-      run: echo "name=${{ github.event.pull_request && github.event.number || github.ref_name }}" >>"$GITHUB_OUTPUT"
+      # through env, not the script text: a branch name may contain shell syntax
+      env:
+        PR_OR_BRANCH: ${{ github.event.pull_request && github.event.number || github.ref_name }}
+      run: echo "name=$PR_OR_BRANCH" >>"$GITHUB_OUTPUT"
 
     ############################################################################
     # Restore and save are separate steps so that every run saves a fresh cache
@@ -230,9 +233,21 @@ runs:
 
     ############################################################################
     - name: Test
+      id: test
       if: ${{ inputs.run_tests == 'true' }}
       shell: bash
       run: ctest --preset "${{ steps.preset.outputs.name }}"
+
+    ############################################################################
+    # The files the failed tests wrote (*.tmp.csv, ...), to compare them with the
+    # expected ones without a local build.
+    - name: Upload the Test Outputs
+      if: ${{ failure() && steps.test.outcome == 'failure' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: test-outputs-${{ runner.os }}-${{ runner.arch }}-${{ inputs.compiler }}
+        path: build/${{ steps.preset.outputs.name }}/src/tests/topp/tmp_path
+        if-no-files-found: warn
 
     ############################################################################
     # Saved only when the build succeeded (a failed build would pin a partial
