@@ -59,7 +59,8 @@ OpenMS-MetaProSIP/
 ├── doc/                       # doxygen setup, main page, ToolDocumenter (generated .cli/.html)
 ├── cmake/                     # find_openms, tool macros (a copy of the core's, see below),
 │                              # install and package macros
-├── tools/ci/                  # dependency scripts for CI and users
+├── tools/ci/                  # dependency scripts for CI and users; payload.py (runtime payload for
+│                              # OpenMS-Distribution), test_installed.sh (test of an installed MetaProSIP)
 └── .github/                   # CI: openms-core action (provides the OpenMS core), build, workflows
 ```
 
@@ -71,9 +72,10 @@ OpenMS-MetaProSIP/
   comparisons are left out with a configure message, not failed.
 - **Copied CMake**: `cmake/topp_tool_macros.cmake` is a copy of the core's until the core exports
   it (OpenMS/OpenMS#11035); the class-test framework is not exported either (OpenMS/OpenMS#11034).
-- **CI core**: until a nightly without MetaProSIP exists, CI builds the core from source
-  (`.github/actions/openms-core`, default mode `source`; `OPENMS_CORE_DEFAULT_REF` in
-  `.github/workflows/test.yml`).
+- **CI core**: until a nightly without MetaProSIP exists, CI builds the core from source, from
+  OpenMS `develop` (`.github/actions/openms-core`, default mode `source`; `OPENMS_CORE_DEFAULT_REF`
+  in `.github/workflows/test.yml`). Switch the default mode to `sdk` once a nightly SDK and
+  installer from after OpenMS/OpenMS#11036 are published.
 
 ## Guidelines
 

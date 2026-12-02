@@ -21,7 +21,8 @@ description: >-
   here still contain the tool: their tool registry lists MetaProSIP, which
   cmake/find_openms.cmake rejects (both registries in one installation make every
   TOPP tool fail). Switch the default to 'sdk' (the published nightly or release of
-  OpenMS) once a nightly without MetaProSIP is published. That is the only place to
+  OpenMS) once a nightly SDK and installer from after OpenMS/OpenMS#11036 (develop
+  9ad3eeb6, the removal of MetaProSIP) are published. That is the only place to
   change: the workflows pass a mode only where they need a specific one.
 
 inputs:

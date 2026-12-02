@@ -62,10 +62,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # The OpenMS branch the core is built from when no core_ref is given. OpenMS develop
-  # still contains MetaProSIP until the pull request that removes it is merged
-  # (branch claude/admiring-tesla-n9a3lm of OpenMS/OpenMS); switch back to develop then.
-  OPENMS_CORE_DEFAULT_REF: claude/admiring-tesla-n9a3lm
+  # The OpenMS branch the core is built from when no core_ref is given: develop, which
+  # no longer contains MetaProSIP since OpenMS/OpenMS#11036 (9ad3eeb6).
+  OPENMS_CORE_DEFAULT_REF: develop
 
 jobs:
   build-and-test:
@@ -91,6 +90,8 @@ jobs:
         uses: ./.github/actions/dependencies
         with:
           compiler: ${{ matrix.compiler }}
+          # doxygen for the documentation, which is built on Linux x64 (see below)
+          doc: ${{ runner.os == 'Linux' && runner.arch == 'X64' && 'true' || 'false' }}
 
       - name: Provide the OpenMS Core
         id: core
@@ -108,9 +109,93 @@ jobs:
           ssh_user: ${{ secrets.ARCHIVE_RRSYNC_USER }}
 
       - name: Build and Test OpenMS-MetaProSIP
+        id: build
         uses: ./.github/actions/build
         with:
           compiler: ${{ matrix.compiler }}
           prefix_path: ${{ steps.core.outputs.prefix_path }};${{ steps.deps.outputs.cmake_prefix }}
           topp_bin_dir: ${{ steps.core.outputs.bin_dir }}
           core_version_fullstring: ${{ steps.core.outputs.version_fullstring }}
+          cmake_args: ${{ runner.os == 'Linux' && runner.arch == 'X64' && '-DENABLE_DOCS=ON' || '' }}
+
+      ############################################################################
+      # Linux x64: the documentation (doc/html-metaprosip) and the runtime payload.
+      # The documentation comes first: its generator runs MetaProSIP with the tool
+      # registry of this build, which would register the tool twice once the payload
+      # is installed into the core below.
+      - name: Build the Documentation
+        id: doc
+        if: ${{ runner.os == 'Linux' && runner.arch == 'X64' }}
+        continue-on-error: true
+        shell: bash
+        env:
+          PRESET: ${{ steps.build.outputs.preset }}
+        run: cmake --build "build/$PRESET" --target doc
+
+      - name: Report a Failed Documentation Build
+        if: ${{ steps.doc.outcome == 'failure' }}
+        shell: bash
+        run: echo "::warning::The documentation of MetaProSIP could not be built."
+
+      - name: Upload the Documentation
+        if: ${{ steps.doc.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: documentation-metaprosip
+          path: build/${{ steps.build.outputs.preset }}/doc/html-metaprosip
+          if-no-files-found: error
+
+      # The runtime payload: the install component MetaProSIP (executable, tool
+      # registry, license), stripped, with the RUNPATH of an installation
+      # ($ORIGIN/../lib/), and its metadata: tool commit, core commit and version, the
+      # GNU build IDs of the core libraries it was built against, the file inventory
+      # and the checksum (tools/ci/payload.py). OpenMS-Distribution installs it
+      # instead of building MetaProSIP again.
+      - name: Create the Runtime Payload
+        id: payload
+        if: ${{ runner.os == 'Linux' && runner.arch == 'X64' }}
+        shell: bash
+        env:
+          PRESET: ${{ steps.build.outputs.preset }}
+          # the commit that was checked out and built: on a pull request the merge commit
+          # (refs/pull/N/merge), whose sources and test references the binary matches
+          TOOL_COMMIT: ${{ github.sha }}
+          TOOL_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          CORE_COMMIT: ${{ steps.core.outputs.commit }}
+          CORE_FULLSTRING: ${{ steps.core.outputs.version_fullstring }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 tools/ci/payload.py create --build-dir "build/$PRESET" --out-dir "$RUNNER_TEMP/payload" \
+            --tool-commit "$TOOL_COMMIT" --tool-pr-head "$TOOL_PR_HEAD" --core-commit "$CORE_COMMIT" \
+            --core-fullstring "$CORE_FULLSTRING" --run-url "$RUN_URL"
+
+      # The payload as a user gets it: installed into the prefix of the core it was
+      # built against (checked by the build IDs), run from there in a clean environment
+      # with the installed registry and FuzzyDiff (tools/ci/test_installed.sh). This
+      # changes the core installation of this job, so it comes after everything else
+      # that uses the core.
+      - name: Test the Payload Installed into the Core
+        if: ${{ steps.payload.outcome == 'success' }}
+        shell: bash
+        env:
+          TOPP_BIN_DIR: ${{ steps.core.outputs.bin_dir }}
+        run: |
+          set -euo pipefail
+          prefix=$(dirname "$TOPP_BIN_DIR")
+          python3 tools/ci/payload.py check-core \
+            --payload-json "$RUNNER_TEMP/payload/MetaProSIP-payload.json" --core-prefix "$prefix"
+          # the installer of the SDK mode is installed into /usr
+          as_owner=()
+          if [[ ! -w "$prefix/bin" ]]; then
+            as_owner=(sudo)
+          fi
+          "${as_owner[@]}" tar -xzf "$RUNNER_TEMP/payload/MetaProSIP-payload.tar.gz" -C "$prefix"
+          tools/ci/test_installed.sh "$prefix" "$GITHUB_WORKSPACE/src/tests/topp"
+
+      - name: Upload the Runtime Payload
+        if: ${{ steps.payload.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: MetaProSIP-payload-${{ runner.os }}-${{ runner.arch }}
+          path: ${{ runner.temp }}/payload/
+          if-no-files-found: error
