@@ -70,8 +70,10 @@ OpenMS-MetaProSIP/
   the build tree needs `OPENMS_TOOL_REGISTRY_PATH=<build>/share/OpenMS/TOOLS`; the tests set it.
 - **FuzzyDiff** comes from the core (`OPENMS_TOPP_BIN_DIR`). The SDK has none: the output
   comparisons are left out with a configure message, not failed.
-- **Copied CMake**: `cmake/topp_tool_macros.cmake` is a copy of the core's until the core exports
-  it (OpenMS/OpenMS#11035); the class-test framework is not exported either (OpenMS/OpenMS#11034).
+- **TOPP tool macros** (`openms_topp_tool()`, `openms_write_tool_registry()`,
+  `openms_install_tool_registry()`) come from the OpenMS CMake package (`OpenMSToolMacros.cmake`
+  of its CLI layer, OpenMS/OpenMS#11042); a core without them is refused at configure time.
+- **Copied CMake**: the class-test framework is not exported by the core yet (OpenMS/OpenMS#11034).
 - **CI core**: until a nightly without MetaProSIP exists, CI builds the core from source, from
   OpenMS `develop` (`.github/actions/openms-core`, default mode `source`; `OPENMS_CORE_DEFAULT_REF`
   in `.github/workflows/test.yml`). Switch the default mode to `sdk` once a nightly SDK and
