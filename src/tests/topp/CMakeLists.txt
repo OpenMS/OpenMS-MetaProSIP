@@ -33,7 +33,7 @@ set(_diff_tests)
 # The generated tool registry (MetaProSIP.tsv) has to be something ToolHandler can
 # read, and carry every declared tool.
 #------------------------------------------------------------------------------
-add_test(NAME TOPP_tool_registry_is_readable
+add_test(NAME TOPP_MetaProSIP_tool_registry_is_readable
          COMMAND ${CMAKE_COMMAND}
          -DREGISTRY_FILE=${OPENMS_TOOL_REGISTRY_BUILD_FILE}
          "-DTOOLS=${TOPP_TOOLS}"

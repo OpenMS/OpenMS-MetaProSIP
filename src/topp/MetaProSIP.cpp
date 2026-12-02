@@ -184,6 +184,13 @@ public:
   {
   }
 
+  /// The documentation of MetaProSIP is not part of the OpenMS documentation (the default of
+  /// TOPPBase): MetaProSIP is developed and documented in its own repository.
+  std::string getDocumentationURL() const override
+  {
+    return "https://github.com/OpenMS/OpenMS-MetaProSIP";
+  }
+
 struct RateScorePair
 {
   double rate = -1.;
