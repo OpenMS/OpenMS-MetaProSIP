@@ -74,6 +74,28 @@ add_test(NAME "TOPP_MetaProSIP_3" COMMAND MetaProSIP -test -in_mzML ${DATA_DIR_T
 set_tests_properties("TOPP_MetaProSIP_3" PROPERTIES PASS_REGULAR_EXPRESSION "heatmap_bins;Out of valid range") ## negative wraps to a huge Size
 list(APPEND _tool_tests "TOPP_MetaProSIP_2" "TOPP_MetaProSIP_3")
 
+# a second feature whose only identification has no hits is skipped: the results are those of test 1
+add_test(NAME "TOPP_MetaProSIP_4" COMMAND MetaProSIP -test -in_mzML ${DATA_DIR_TOPP}/MetaProSIP_1_input.mzML -in_fasta ${DATA_DIR_TOPP}/MetaProSIP_1_input.fasta -in_featureXML ${DATA_DIR_TOPP}/MetaProSIP_2_input.featureXML -out_csv ${TESTS_TEMP_DIR}/MetaProSIP_4_output_1.tmp.csv -out_peptide_centric_csv ${TESTS_TEMP_DIR}/MetaProSIP_4_output_2.tmp.csv)
+list(APPEND _tool_tests "TOPP_MetaProSIP_4")
+if(OPENMS_FUZZYDIFF)
+  add_test(NAME "TOPP_MetaProSIP_4_out1" COMMAND ${DIFF} -in1 ${TESTS_TEMP_DIR}/MetaProSIP_4_output_1.tmp.csv -in2 ${DATA_DIR_TOPP}/MetaProSIP_1_output_1.csv)
+  set_tests_properties("TOPP_MetaProSIP_4_out1" PROPERTIES DEPENDS "TOPP_MetaProSIP_4")
+  add_test(NAME "TOPP_MetaProSIP_4_out2" COMMAND ${DIFF} -in1 ${TESTS_TEMP_DIR}/MetaProSIP_4_output_2.tmp.csv -in2 ${DATA_DIR_TOPP}/MetaProSIP_1_output_2.csv)
+  set_tests_properties("TOPP_MetaProSIP_4_out2" PROPERTIES DEPENDS "TOPP_MetaProSIP_4")
+  list(APPEND _diff_tests "TOPP_MetaProSIP_4_out1" "TOPP_MetaProSIP_4_out2")
+endif()
+
+# reject a negative merge window: the merge loops would start behind their end
+add_test(NAME "TOPP_MetaProSIP_5" COMMAND MetaProSIP -test -in_mzML ${DATA_DIR_TOPP}/MetaProSIP_1_input.mzML -in_fasta ${DATA_DIR_TOPP}/MetaProSIP_1_input.fasta -in_featureXML ${DATA_DIR_TOPP}/MetaProSIP_1_input.featureXML -out_csv ${TESTS_TEMP_DIR}/MetaProSIP_5_output_1.tmp.csv -out_peptide_centric_csv ${TESTS_TEMP_DIR}/MetaProSIP_5_output_2.tmp.csv -weight_merge_window -1)
+set_tests_properties("TOPP_MetaProSIP_5" PROPERTIES PASS_REGULAR_EXPRESSION "weight_merge_window;Out of valid range")
+list(APPEND _tool_tests "TOPP_MetaProSIP_5")
+
+# averagine pseudo-features for the unidentified MS2 spectra of the input: with 18O labeling the
+# decomposition read past the isotopic patterns (one per oxygen instead of one per isotopic trace)
+add_test(NAME "TOPP_MetaProSIP_6" COMMAND MetaProSIP -test -in_mzML ${DATA_DIR_TOPP}/MetaProSIP_1_input.mzML -in_fasta ${DATA_DIR_TOPP}/MetaProSIP_1_input.fasta -in_featureXML ${DATA_DIR_TOPP}/MetaProSIP_1_input.featureXML -out_csv ${TESTS_TEMP_DIR}/MetaProSIP_6_output_1.tmp.csv -out_peptide_centric_csv ${TESTS_TEMP_DIR}/MetaProSIP_6_output_2.tmp.csv -use_averagine_ids -labeling_element O)
+add_test(NAME "TOPP_MetaProSIP_7" COMMAND MetaProSIP -test -in_mzML ${DATA_DIR_TOPP}/MetaProSIP_1_input.mzML -in_fasta ${DATA_DIR_TOPP}/MetaProSIP_1_input.fasta -in_featureXML ${DATA_DIR_TOPP}/MetaProSIP_1_input.featureXML -out_csv ${TESTS_TEMP_DIR}/MetaProSIP_7_output_1.tmp.csv -out_peptide_centric_csv ${TESTS_TEMP_DIR}/MetaProSIP_7_output_2.tmp.csv -use_averagine_ids)
+list(APPEND _tool_tests "TOPP_MetaProSIP_6" "TOPP_MetaProSIP_7")
+
 openms_metaprosip_test_environment(${_tool_tests})
 if(_diff_tests)
   ## FuzzyDiff is a tool of the core: no tool registry of this build

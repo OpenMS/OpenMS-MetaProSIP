@@ -230,9 +230,21 @@ runs:
 
     ############################################################################
     - name: Test
+      id: test
       if: ${{ inputs.run_tests == 'true' }}
       shell: bash
       run: ctest --preset "${{ steps.preset.outputs.name }}"
+
+    ############################################################################
+    # The files the failed tests wrote (*.tmp.csv, ...), to compare them with the
+    # expected ones without a local build.
+    - name: Upload the Test Outputs
+      if: ${{ failure() && steps.test.outcome == 'failure' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: test-outputs-${{ runner.os }}-${{ runner.arch }}-${{ inputs.compiler }}
+        path: build/${{ steps.preset.outputs.name }}/src/tests/topp/tmp_path
+        if-no-files-found: warn
 
     ############################################################################
     # Saved only when the build succeeded (a failed build would pin a partial
