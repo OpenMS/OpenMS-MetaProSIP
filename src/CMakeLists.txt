@@ -18,9 +18,10 @@ add_subdirectory(topp)
 
 #------------------------------------------------------------------------------
 # The tool registry of this add-on, MetaProSIP.tsv, generated from the
-# openms_topp_tool() declarations of src/topp. It is installed into
-# share/OpenMS/TOOLS next to the registry of the OpenMS core (OpenMS.tsv);
-# ToolHandler reads every *.tsv it finds there.
+# openms_topp_tool() declarations of src/topp. It is installed next to the registry of
+# the OpenMS core (OpenMS.tsv) into the directory that OpenMS installation keeps its
+# registries in (share/OpenMS/TOOLS by default; OPENMS_TOOL_REGISTRY_DESTINATION of its
+# CMake package); ToolHandler reads every *.tsv it finds there.
 #------------------------------------------------------------------------------
 openms_write_tool_registry("${OPENMS_TOOL_REGISTRY_BUILD_FILE}")
 openms_install_tool_registry("${OPENMS_TOOL_REGISTRY_BUILD_FILE}" COMPONENT ${OPENMS_METAPROSIP_COMPONENT})
