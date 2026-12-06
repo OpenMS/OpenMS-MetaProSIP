@@ -27,23 +27,3 @@ function(install_tool tool_target_name)
     RUNTIME DESTINATION ${INSTALL_BIN_DIR} COMPONENT ${_install_tool_COMPONENT}
   )
 endfunction()
-
-#------------------------------------------------------------------------------
-# openms_install_tool_registry(<file> COMPONENT <component>)
-#
-# Installs a generated tool registry (cmake/topp_tool_macros.cmake) into
-# share/OpenMS/TOOLS of the prefix, next to the registry of the OpenMS core (OpenMS.tsv).
-# ToolHandler reads every *.tsv it finds there; that directory holds registry files and
-# nothing else.
-#------------------------------------------------------------------------------
-function(openms_install_tool_registry file)
-  cmake_parse_arguments(_registry "" "COMPONENT" "" ${ARGN})
-  if(_registry_UNPARSED_ARGUMENTS OR NOT _registry_COMPONENT)
-    message(FATAL_ERROR "Usage: openms_install_tool_registry(<file> COMPONENT <component>)")
-  endif()
-  install(FILES "${file}"
-    DESTINATION ${INSTALL_SHARE_DIR}/TOOLS
-    COMPONENT ${_registry_COMPONENT}
-    PERMISSIONS OWNER_WRITE OWNER_READ GROUP_READ WORLD_READ
-  )
-endfunction()

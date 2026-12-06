@@ -13,6 +13,16 @@
 #------------------------------------------------------------------------------
 find_package(OpenMS ${OPENMS_PACKAGE_VERSION} EXACT CONFIG REQUIRED COMPONENTS CLI)
 
+## The CLI component includes the TOPP tool macros of OpenMS (OpenMSToolMacros.cmake:
+## openms_reset_topp_tools(), openms_topp_tool(), openms_write_tool_registry(),
+## openms_install_tool_registry()), with which src/ declares MetaProSIP and writes and
+## installs its registry MetaProSIP.tsv.
+if(NOT COMMAND openms_install_tool_registry)
+  message(FATAL_ERROR "The OpenMS installation in ${OpenMS_DIR} does not provide the TOPP tool macros "
+          "(OpenMSToolMacros.cmake, install component cmake_cli). Use an OpenMS installation that "
+          "includes them, e.g. a current OpenMS SDK.")
+endif()
+
 ## A core that still contains MetaProSIP registers it in its own registry: installed next
 ## to that, MetaProSIP.tsv would register the name twice, which ToolHandler rejects for
 ## every tool. (The registries of other add-ons in the same prefix are fine.)

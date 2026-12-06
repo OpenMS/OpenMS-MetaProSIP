@@ -80,7 +80,6 @@ include(${PROJECT_SOURCE_DIR}/cmake/AddressSanitizer.cmake)
 #------------------------------------------------------------------------------
 include(${PROJECT_SOURCE_DIR}/cmake/build_system_macros.cmake)
 include(${PROJECT_SOURCE_DIR}/cmake/install_macros.cmake)
-include(${PROJECT_SOURCE_DIR}/cmake/topp_tool_macros.cmake)
 
 #------------------------------------------------------------------------------
 # Packaging: an add-on package, installed on top of the package of the OpenMS core of
