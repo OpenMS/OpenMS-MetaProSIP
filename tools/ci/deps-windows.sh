@@ -2,7 +2,7 @@
 # Copyright (c) 2002-present, OpenMS Inc. -- EKU Tuebingen, ETH Zurich, and FU Berlin
 # SPDX-License-Identifier: BSD-3-Clause
 #
-# The build tools of OpenMS-MetaProSIP on Windows (Chocolatey). Boost (headers only)
+# The build tools of OpenMS-MetaProSIP on Windows (Chocolatey, NSIS). Boost (headers only)
 # comes from the vcpkg installation of the OpenMS core build or a Boost download (in CI
 # with the OpenMS SDK: boost-math from the vcpkg of the runner, .github/actions/openms-core),
 # the OpenMS core from a source build or the OpenMS SDK (see README.md).
@@ -48,4 +48,8 @@ fi
 (cd "$work_dir/chocolatey-packages/build" &&
   choco install -y --no-progress -s . "${packages[@]}")
 
+# A custom NSIS, which provides 8-k string support and has UltraModernUI
+# integrated already (for the installer, PACKAGE_TYPE=nsis):
+curl --no-progress-meter --fail --retry 3 --retry-all-errors -L -o "$work_dir/NSIS.tar.gz" https://raw.githubusercontent.com/OpenMS/NSIS/main/NSIS.tar.gz
+7z x -so "$work_dir/NSIS.tar.gz" | 7z x -si -ttar -aoa -o"C:/Program Files (x86)/NSIS/"
 rm -rf "$work_dir"
