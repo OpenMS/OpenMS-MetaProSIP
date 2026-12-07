@@ -19,6 +19,12 @@ name: "Release"
 #       cmake/package_mac_productbuild.cmake), each smoke tested on a fresh runner after
 #       that OpenMS installer. OpenMS-Distribution bundles them with the installers of the
 #       core and the other add-ons into one installer per platform.
+#   /OpenMSInstaller/<channel>/<folder>/OpenMS-MetaProSIP-<core>-<Win64.exe|macOS-Silicon.pkg>.json
+#       the record of each installer: its sha256 and the OpenMS installer (file, URL,
+#       sha256) whose SDK it was built against and which its smoke test installed. A
+#       folder can hold a later build of the core of the same day under the same name;
+#       the bundles of OpenMS-Distribution combine an add-on installer only with the
+#       OpenMS installer of its record.
 #   /Documentation/<channel>/<folder>/html-metaprosip
 #       the documentation, next to the html/ of OpenMS, which links to it; it links into
 #       that html/ through the tag file of the core (relative links, so the same pages
@@ -499,6 +505,46 @@ jobs:
           pkgutil --check-signature "$pkg"
           spctl -a -vvv -t install "$pkg"
 
+      # The build of the core the installer goes with (see the header): the OpenMS
+      # installer this job installed, whose SDK it was compiled against. After notarizing,
+      # which staples the ticket into the installer.
+      - name: Record the Core of the Installer
+        shell: bash
+        env:
+          PRESET: ${{ steps.build.outputs.preset }}
+          CORE_INSTALLER: ${{ steps.core.outputs.installer_file }}
+          CORE_URL: ${{ steps.core.outputs.installer_url }}
+          CORE_FULLSTRING: ${{ steps.core.outputs.version_fullstring }}
+          TOOL_COMMIT: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          # (from stdin: sha256sum escapes a file name with a backslash in its output)
+          sha256() {
+            if command -v sha256sum >/dev/null; then sha256sum <"$1"; else shasum -a 256 <"$1"; fi | cut -d ' ' -f 1
+          }
+          installer=$(find "build/$PRESET" -maxdepth 1 \( -name 'OpenMS-MetaProSIP-*.exe' -o -name 'OpenMS-MetaProSIP-*.pkg' \))
+          if [[ -z "$installer" || "$installer" == *$'\n'* ]]; then
+            echo >&2 "ERROR: expected one installer in build/$PRESET, found: ${installer:-none}"
+            exit 1
+          fi
+          if [[ -z "$CORE_INSTALLER" || ! -f "$CORE_INSTALLER" ]]; then
+            echo >&2 "ERROR: the OpenMS installer of this build ('$CORE_INSTALLER') is not there to record"
+            exit 1
+          fi
+          jq -n \
+            --arg file "${installer##*/}" --arg sha256 "$(sha256 "$installer")" \
+            --arg core_fullstring "$CORE_FULLSTRING" --arg core_file "${CORE_URL##*/}" \
+            --arg core_url "$CORE_URL" --arg core_sha256 "$(sha256 "$CORE_INSTALLER")" \
+            --arg repository "$GITHUB_REPOSITORY" --arg commit "$TOOL_COMMIT" --arg run "$RUN_URL" \
+            '{format: 1,
+              installer: {file: $file, sha256: $sha256},
+              core: {fullstring: $core_fullstring,
+                     installer: {file: $core_file, url: $core_url, sha256: $core_sha256}},
+              tool: {repository: $repository, commit: $commit},
+              run: $run}' >"$installer.json"
+          cat "$installer.json"
+
       - name: Upload the Installer
         uses: actions/upload-artifact@v4
         with:
@@ -507,11 +553,12 @@ jobs:
           path: |
             build/${{ steps.build.outputs.preset }}/OpenMS-MetaProSIP-*.exe
             build/${{ steps.build.outputs.preset }}/OpenMS-MetaProSIP-*.pkg
+            build/${{ steps.build.outputs.preset }}/OpenMS-MetaProSIP-*.json
 
-  # Installs each installer the way users do, on a fresh runner: the OpenMS installer of the
-  # same folder first, then MetaProSIP into its installation. Runs the TOPP test of
-  # MetaProSIP with the installed executable (tools/ci/test_installed.sh) and, on Windows,
-  # uninstalls MetaProSIP again and checks that exactly its files are gone.
+  # Installs each installer the way users do, on a fresh runner: the OpenMS installer of its
+  # record first (the same folder and build), then MetaProSIP into its installation. Runs
+  # the TOPP test of MetaProSIP with the installed executable (tools/ci/test_installed.sh)
+  # and, on Windows, uninstalls MetaProSIP again and checks that exactly its files are gone.
   smoke-test-installer:
     name: "Smoke Test the Installer (${{ matrix.os }})"
     needs:
@@ -533,6 +580,27 @@ jobs:
           name: installer-${{ runner.os }}-${{ runner.arch }}
           path: ${{ runner.temp }}/installer
 
+      # The folder of the OpenMS installer the MetaProSIP installer was built with: for a
+      # pull request ('latest') a newer nightly may have been published since.
+      - name: Read the Record of the Installer
+        id: record
+        shell: bash
+        run: |
+          set -euo pipefail
+          record=$(find "$RUNNER_TEMP/installer" -maxdepth 1 -name 'OpenMS-MetaProSIP-*.json')
+          if [[ -z "$record" || "$record" == *$'\n'* ]]; then
+            echo >&2 "ERROR: expected the record of one installer, found: ${record:-none}"
+            exit 1
+          fi
+          cat "$record"
+          url=$(jq -r .core.installer.url "$record" | tr -d '\r')
+          folder=${url%/*}
+          folder=${folder##*/}
+          {
+            echo "folder=$folder"
+            echo "core_sha256=$(jq -r .core.installer.sha256 "$record" | tr -d '\r')"
+          } | tee -a "$GITHUB_OUTPUT"
+
       - name: Install the OpenMS Installer
         id: core
         uses: ./.github/actions/openms-core
@@ -540,7 +608,26 @@ jobs:
           mode: sdk
           sdk: "false"
           channel: ${{ needs.version.outputs.version_type }}
-          version: ${{ needs.version.outputs.version }}
+          version: ${{ steps.record.outputs.folder }}
+
+      # The folder may hold a later build of the same day under the same name by now
+      - name: Check the Build of the Core
+        shell: bash
+        env:
+          CORE_INSTALLER: ${{ steps.core.outputs.installer_file }}
+          EXPECTED: ${{ steps.record.outputs.core_sha256 }}
+        run: |
+          set -euo pipefail
+          if command -v sha256sum >/dev/null; then
+            actual=$(sha256sum <"$CORE_INSTALLER" | cut -d ' ' -f 1)
+          else
+            actual=$(shasum -a 256 <"$CORE_INSTALLER" | cut -d ' ' -f 1)
+          fi
+          if [[ "$actual" != "$EXPECTED" ]]; then
+            echo >&2 "ERROR: ${CORE_INSTALLER##*/} is another build of OpenMS (sha256 $actual) than the one MetaProSIP was built against ($EXPECTED); the next run builds against the new one."
+            exit 1
+          fi
+          echo "${CORE_INSTALLER##*/} is the build of OpenMS the installer was built against."
 
       - name: Install MetaProSIP (macOS)
         if: runner.os == 'macOS'

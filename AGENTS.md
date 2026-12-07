@@ -91,7 +91,10 @@ OpenMS-MetaProSIP/
 - **Installers** (`PACKAGE_TYPE` `nsis`, `pkg`) are add-ons to the OpenMS installer of the same
   version and install into its folder, like those of OpenMS-TOPP-GUI. The Windows uninstaller
   must stay `uninstall-<name>.exe`: the OpenMS uninstaller runs every `uninstall-*.exe` of its
-  folder before it removes the core.
+  folder before it removes the core. Each published installer has a record `<installer>.json`
+  (format 1, also written by OpenMS-TOPP-GUI) with the sha256 of the OpenMS installer whose SDK
+  it was built against; the smoke test installs exactly that one, and the bundles of
+  OpenMS-Distribution check it.
 
 ## Guidelines
 
