@@ -2,9 +2,10 @@ name: "Nightly"
 
 # Every night OpenMS-MetaProSIP is built and tested against the current OpenMS
 # develop branch, built from source. The CI of OpenMS no longer compiles MetaProSIP,
-# so this is where a change of the OpenMS API that breaks MetaProSIP shows up. Each
-# run also refreshes the cached build of OpenMS develop that the pull requests of this
-# repository use (OPENMS_CORE_DEFAULT_REF in test.yml).
+# so this is where a change of the OpenMS API that breaks MetaProSIP shows up, a day
+# before the pull requests of this repository, which build against the published
+# nightly SDK, see it. Each run also refreshes the cached build of OpenMS develop that a
+# run of test.yml with core_mode=source uses (OPENMS_CORE_DEFAULT_REF there).
 #
 # Triggers:
 #  - schedule: the source build and tests against OpenMS develop.

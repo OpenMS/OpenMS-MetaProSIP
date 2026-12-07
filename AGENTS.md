@@ -73,10 +73,10 @@ OpenMS-MetaProSIP/
 - **TOPP tool macros** (`openms_topp_tool()`, `openms_write_tool_registry()`,
   `openms_install_tool_registry()`) come from the OpenMS CMake package (`OpenMSToolMacros.cmake`,
   included by `find_package(OpenMS COMPONENTS CLI)`); there is no copy here.
-- **CI core**: until a nightly without MetaProSIP exists, CI builds the core from source, from
-  OpenMS `develop` (`.github/actions/openms-core`, default mode `source`; `OPENMS_CORE_DEFAULT_REF`
-  in `.github/workflows/test.yml`). Switch the default mode to `sdk` once a nightly SDK and
-  installer from after OpenMS/OpenMS#11036 are published.
+- **CI core**: the published nightly SDK and installer of OpenMS (`.github/actions/openms-core`,
+  default mode `sdk`; on Windows Boost then comes from the runner's vcpkg). The nightly workflow
+  and a dispatch with `core_ref` build OpenMS `develop` (or that ref) from source instead
+  (`OPENMS_CORE_DEFAULT_REF` in `.github/workflows/test.yml`).
 
 ## Guidelines
 

@@ -3,8 +3,9 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 # The build tools of OpenMS-MetaProSIP on Windows (Chocolatey). Boost (headers only)
-# comes from the vcpkg installation of the OpenMS core build or a Boost download, the
-# OpenMS core from a source build or the OpenMS SDK (see README.md).
+# comes from the vcpkg installation of the OpenMS core build or a Boost download (in CI
+# with the OpenMS SDK: boost-math from the vcpkg of the runner, .github/actions/openms-core),
+# the OpenMS core from a source build or the OpenMS SDK (see README.md).
 
 set -eu
 set -o pipefail
