@@ -21,7 +21,8 @@ name: "Release"
 #       core and the other add-ons into one installer per platform.
 #   /OpenMSInstaller/<channel>/<folder>/OpenMS-MetaProSIP-<core>-<Win64.exe|macOS-Silicon.pkg>.json
 #       the record of each installer: its sha256 and the OpenMS installer (file, URL,
-#       sha256) whose SDK it was built against and which its smoke test installed. A
+#       sha256) whose SDK it was built against (the openms-core action checks that the
+#       SDK and the installed core are one build) and which its smoke test installed. A
 #       folder can hold a later build of the core of the same day under the same name;
 #       the bundles of OpenMS-Distribution combine an add-on installer only with the
 #       OpenMS installer of its record.
@@ -82,12 +83,20 @@ on:
       - 'cmake/Windows/**'
       - 'tools/ci/payload.py'
       - 'tools/ci/test_installed.sh'
+      # the core (installer_file/installer_url, the check of SDK and installation), the
+      # build and its dependencies (NSIS on Windows)
+      - '.github/actions/**'
+      - 'tools/ci/deps-*.sh'
 
 permissions:
   contents: read
 
+# Cancel superseded runs of a pull request. A literal prefix, not github.workflow: called
+# from nightly.yml, github.workflow and github.run_id are the caller's, and test.yml's
+# group would then be the same string, which would make the two jobs of one nightly run
+# wait for each other.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  group: release-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -506,8 +515,9 @@ jobs:
           spctl -a -vvv -t install "$pkg"
 
       # The build of the core the installer goes with (see the header): the OpenMS
-      # installer this job installed, whose SDK it was compiled against. After notarizing,
-      # which staples the ticket into the installer.
+      # installer this job installed, whose SDK it was compiled against (the openms-core
+      # action compared the core libraries of both). After notarizing, which staples the
+      # ticket into the installer.
       - name: Record the Core of the Installer
         shell: bash
         env:

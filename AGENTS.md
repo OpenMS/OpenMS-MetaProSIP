@@ -93,8 +93,10 @@ OpenMS-MetaProSIP/
   must stay `uninstall-<name>.exe`: the OpenMS uninstaller runs every `uninstall-*.exe` of its
   folder before it removes the core. Each published installer has a record `<installer>.json`
   (format 1, also written by OpenMS-TOPP-GUI) with the sha256 of the OpenMS installer whose SDK
-  it was built against; the smoke test installs exactly that one, and the bundles of
-  OpenMS-Distribution check it.
+  it was built against (the openms-core action compares the build identity of the core library
+  in the SDK and the installation, `core_build_id.py`, because a folder can hold two builds of
+  the same day with one version string); the smoke test installs exactly that one, and the
+  bundles of OpenMS-Distribution check it.
 
 ## Guidelines
 

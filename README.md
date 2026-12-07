@@ -85,9 +85,10 @@ the full version string of that OpenMS. These payloads also contain the document
 folder (`OpenMS-MetaProSIP-<core>-Win64.exe`, `OpenMS-MetaProSIP-<core>-macOS-Silicon.pkg`),
 after a smoke test that installs them after the OpenMS installer of that folder, runs the
 installed MetaProSIP and, on Windows, uninstalls it again. Next to each installer, its record
-(`<installer>.json`) names the OpenMS installer it was built against (file, URL, sha256): a
-folder can hold a later build of OpenMS of the same day under the same name, and
-OpenMS-Distribution combines an installer only with the OpenMS installer of its record. The nightly payloads and
+(`<installer>.json`) names the OpenMS installer it was built against (file, URL, sha256; the
+build checks that the SDK it compiles against and that installer are one build): a folder can
+hold a later build of OpenMS of the same day under the same name, and OpenMS-Distribution
+combines an installer only with the OpenMS installer of its record. The nightly payloads and
 installers are made when OpenMS has uploaded its nightly installers (it sends the
 `openms-core-nightly` dispatch); a release is made by pushing the tag `vX.Y.Z` once OpenMS
 X.Y.Z is published. A pull request that changes the packaging runs the same workflow against
