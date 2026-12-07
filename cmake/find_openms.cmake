@@ -23,6 +23,17 @@ if(NOT COMMAND openms_install_tool_registry)
           "includes them, e.g. a current OpenMS SDK.")
 endif()
 
+## The build settings of OpenMS (OpenMSBuildSettings.cmake, named by OPENMS_BUILD_SETTINGS_FILE):
+## MetaProSIP is compiled against the OpenMS headers, so with the compiler minimums of OpenMS
+## (configuration stops on an older compiler) and its flags (openms_add_executable_compiler_flags()),
+## and add_asan_to_target() for ADDRESS_SANITIZER.
+if(NOT OPENMS_BUILD_SETTINGS_FILE)
+  message(FATAL_ERROR "The OpenMS installation in ${OpenMS_DIR} does not provide its build settings "
+          "(OpenMSBuildSettings.cmake, install component cmake). Use an OpenMS installation that "
+          "includes them, e.g. a current OpenMS SDK.")
+endif()
+include("${OPENMS_BUILD_SETTINGS_FILE}")
+
 ## A core that still contains MetaProSIP registers it in its own registry: installed next
 ## to that, MetaProSIP.tsv would register the name twice, which ToolHandler rejects for
 ## every tool. (The registries of other add-ons in the same prefix are fine.)

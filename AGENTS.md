@@ -57,10 +57,10 @@ OpenMS-MetaProSIP/
 │   ├── topp/                  # MetaProSIP.cpp, executables.cmake (tool declarations)
 │   └── tests/topp/            # TOPP tests and their data, FuzzyDiff.ini, registry/INI checks
 ├── doc/                       # doxygen setup, main page, ToolDocumenter (generated .cli/.html)
-├── cmake/                     # find_openms (the tool macros come from the OpenMS package),
-│                              # install and package macros; Windows/ (NSIS script of the
-│                              # installer), MacOSX/ (signing, notarization), Modules/ (the
-│                              # Distribution file of the macOS installer)
+├── cmake/                     # find_openms (compiler settings and TOPP tool macros come from the
+│                              # OpenMS package, see below), install and package macros; Windows/
+│                              # (NSIS script of the installer), MacOSX/ (signing, notarization),
+│                              # Modules/ (the Distribution file of the macOS installer)
 ├── tools/ci/                  # dependency scripts for CI and users; payload.py (runtime payload for
 │                              # OpenMS-Distribution), test_installed.sh (test of an installed MetaProSIP)
 └── .github/                   # CI: openms-core action (provides the OpenMS core), build, workflows
@@ -75,6 +75,9 @@ OpenMS-MetaProSIP/
 - **TOPP tool macros** (`openms_topp_tool()`, `openms_write_tool_registry()`,
   `openms_install_tool_registry()`) come from the OpenMS CMake package (`OpenMSToolMacros.cmake`,
   included by `find_package(OpenMS COMPONENTS CLI)`); there is no copy here.
+- **Compiler minimums and flags** (`openms_add_executable_compiler_flags()`, `add_asan_to_target()`)
+  are those of OpenMS: `cmake/find_openms.cmake` includes the build settings of the OpenMS package
+  (`OPENMS_BUILD_SETTINGS_FILE`, `OpenMSBuildSettings.cmake`); there is no copy here.
 - **CI core**: the published nightly SDK and installer of OpenMS (`.github/actions/openms-core`,
   default mode `sdk`; on Windows Boost then comes from the runner's vcpkg). The nightly workflow
   and a dispatch with `core_ref` build OpenMS `develop` (or that ref) from source instead
