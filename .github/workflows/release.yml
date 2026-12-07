@@ -53,7 +53,8 @@ on:
     inputs:
       deploy:
         description: >-
-          Upload the payloads and the documentation to the archive server. Off, the
+          Upload the Linux payloads, the Windows/macOS installers with their records and
+          the documentation to the archive server. Off, the
           workflow only builds and keeps its artifacts on the run (a dry run).
         type: boolean
         default: false
