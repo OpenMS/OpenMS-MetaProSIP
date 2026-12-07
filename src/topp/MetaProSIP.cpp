@@ -13,6 +13,7 @@
 #include <OpenMS/KERNEL/MSExperiment.h>
 #include <OpenMS/METADATA/PeptideIdentificationList.h>
 #include <OpenMS/CONCEPT/Constants.h>
+#include <OpenMS/CONCEPT/VersionInfo.h>
 #include <OpenMS/APPLICATIONS/TOPPBase.h>
 #include <OpenMS/CHEMISTRY/ModificationsDB.h>
 #include <OpenMS/DATASTRUCTURES/Param.h>
@@ -185,10 +186,21 @@ public:
   }
 
   /// The documentation of MetaProSIP is not part of the OpenMS documentation (the default of
-  /// TOPPBase): MetaProSIP is developed and documented in its own repository.
+  /// TOPPBase): MetaProSIP is documented in its own repository, published next to the
+  /// OpenMS documentation of the same version (html-metaprosip/ beside html/, see
+  /// .github/workflows/release.yml). MetaProSIP has the version of the OpenMS it is built
+  /// against (find_package(OpenMS ... EXACT)), so that version names the folder.
   std::string getDocumentationURL() const override
   {
-    return "https://github.com/OpenMS/OpenMS-MetaProSIP";
+    const VersionInfo::VersionDetails ver = VersionInfo::getVersionStruct();
+    if (ver.pre_release_identifier.empty())
+    {
+      return "https://www.openms.de/doxygen/release/" + StringUtils::toStr(ver.version_major) + "." +
+             StringUtils::toStr(ver.version_minor) + "." + StringUtils::toStr(ver.version_patch) +
+             "/html-metaprosip/TOPP_MetaProSIP.html";
+    }
+    // the newest nightly: nightly/<date>/ folders with a 'latest' link to the newest
+    return "https://www.openms.de/doxygen/nightly/latest/html-metaprosip/TOPP_MetaProSIP.html";
   }
 
 struct RateScorePair

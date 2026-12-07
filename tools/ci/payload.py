@@ -9,13 +9,19 @@
 """The runtime payload of MetaProSIP: what an installer of OpenMS and its add-ons
 (OpenMS/OpenMS-Distribution) takes from this repository instead of building it again.
 
-  payload.py create --build-dir <build> --out-dir <dir> [--tool-commit ...] [--tool-pr-head ...]
-                    [--core-commit ...] [--core-fullstring ...] [--run-url ...]
-      Installs the CMake install component MetaProSIP of <build> (stripped) into a fresh
-      directory, sets the RUNPATH of the executables to the libraries of the prefix it is
-      installed into ($ORIGIN/../lib/), and writes
-        <dir>/MetaProSIP-payload.tar.gz   the files, relative to the installation prefix
-        <dir>/MetaProSIP-payload.json     what they are and what they were built against
+  payload.py create --build-dir <build> --out-dir <dir> [--name <name>] [--components <c>...]
+                    [--tool-commit ...] [--tool-pr-head ...] [--core-commit ...]
+                    [--core-fullstring ...] [--core-channel ...] [--core-folder ...] [--run-url ...]
+      Installs the CMake install component MetaProSIP of <build> (and the further --components,
+      e.g. doc_metaprosip, as far as they were built) stripped into a fresh directory, sets the
+      RUNPATH of the executables to the libraries of the prefix it is installed into
+      ($ORIGIN/../lib/), and writes
+        <dir>/<name>-payload.tar.gz   the files, relative to the installation prefix
+        <dir>/<name>-payload.json     what they are and what they were built against
+      <name> is MetaProSIP by default; the release workflow names the payloads it uploads to
+      the archive server after the core and platform (OpenMS-MetaProSIP-<core>-Linux-<arch>).
+      --core-channel/--core-folder: the folder of the archive server the core was taken from
+      (e.g. nightly 2026.12.07), recorded for whoever looks for that core.
       The core the payload was built against is identified by the GNU build IDs of the core
       libraries the executables link (libOpenMS.so, libOpenMS_CLI.so, ...): a build ID names
       one link of a library and survives stripping, so the SDK and the installer of one build
@@ -107,9 +113,14 @@ def create(args):
     os.makedirs(out_dir, exist_ok=True)
     core_prefix = core_prefix_of(build_dir)
 
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*", args.name):
+        sys.exit(f"ERROR: --name {args.name!r} is not a plain file name")
+    components = [COMPONENT] + [c for c in args.components if c != COMPONENT]
+
     stage = tempfile.mkdtemp(prefix="metaprosip-payload-")
     try:
-        run(["cmake", "--install", build_dir, "--component", COMPONENT, "--prefix", stage, "--strip"])
+        for component in components:
+            run(["cmake", "--install", build_dir, "--component", component, "--prefix", stage, "--strip"])
 
         files = sorted(
             os.path.relpath(os.path.join(root, name), stage)
@@ -142,7 +153,7 @@ def create(args):
                 entry["build_id"] = build_id(p)
             inventory.append(entry)
 
-        tarball = os.path.join(out_dir, f"{COMPONENT}-payload.tar.gz")
+        tarball = os.path.join(out_dir, f"{args.name}-payload.tar.gz")
 
         def normalize(info):
             info.uid = info.gid = 0
@@ -162,21 +173,25 @@ def create(args):
         }
         if args.tool_pr_head:
             tool["pull_request_head"] = args.tool_pr_head
+        core = {
+            "commit": args.core_commit,
+            "version_fullstring": args.core_fullstring,
+        }
+        if args.core_channel or args.core_folder:
+            core["archive"] = {"channel": args.core_channel, "folder": args.core_folder}
+        core["build_ids"] = core_build_ids(executables, os.path.join(core_prefix, "lib"))
         metadata = {
             "format": PAYLOAD_FORMAT,
             "component": COMPONENT,
+            "install_components": components,
             "tool": tool,
             "platform": {"os": platform.system(), "arch": platform.machine()},
-            "core": {
-                "commit": args.core_commit,
-                "version_fullstring": args.core_fullstring,
-                "build_ids": core_build_ids(executables, os.path.join(core_prefix, "lib")),
-            },
+            "core": core,
             "files": inventory,
             "payload": {"file": os.path.basename(tarball), "sha256": sha256(tarball)},
             "run": args.run_url,
         }
-        with open(os.path.join(out_dir, f"{COMPONENT}-payload.json"), "w") as f:
+        with open(os.path.join(out_dir, f"{args.name}-payload.json"), "w") as f:
             json.dump(metadata, f, indent=2)
             f.write("\n")
         print(json.dumps(metadata, indent=2))
@@ -204,10 +219,15 @@ def main():
     c = sub.add_parser("create")
     c.add_argument("--build-dir", required=True)
     c.add_argument("--out-dir", required=True)
+    c.add_argument("--name", default=COMPONENT, help="the payload files are <name>-payload.tar.gz/.json")
+    c.add_argument("--components", nargs="*", default=[],
+                   help=f"install components to add to {COMPONENT} (installed as far as they were built)")
     c.add_argument("--tool-commit", default="", help="the commit that was built")
     c.add_argument("--tool-pr-head", default="", help="on a pull request: its head commit (informational)")
     c.add_argument("--core-commit", default="")
     c.add_argument("--core-fullstring", default="")
+    c.add_argument("--core-channel", default="", help="the archive channel of the core (nightly, release, rc<N>)")
+    c.add_argument("--core-folder", default="", help="the archive folder of the core (a date YYYY.MM.DD or X.Y.Z)")
     c.add_argument("--run-url", default="")
     k = sub.add_parser("check-core")
     k.add_argument("--payload-json", required=True)

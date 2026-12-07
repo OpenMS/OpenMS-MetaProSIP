@@ -1,0 +1,374 @@
+name: "Release"
+
+# Builds MetaProSIP against the published OpenMS core of one folder of the archive
+# server (the SDK and the installer of a nightly or a release), tests it installed into
+# that core, and uploads next to the core:
+#
+#   /OpenMSInstaller/<channel>/<folder>/OpenMS-MetaProSIP-<core>-Linux-<arch>-payload.tar.gz
+#   /OpenMSInstaller/<channel>/<folder>/OpenMS-MetaProSIP-<core>-Linux-<arch>-payload.json
+#       the runtime payloads (tools/ci/payload.py: executable, tool registry, license and
+#       documentation, relative to the installation prefix, and what they were built
+#       against), for x86_64 and aarch64. OpenMS-Distribution installs them into the
+#       OpenMS installation of the same folder (checked by the GNU build IDs of the core
+#       libraries) instead of building MetaProSIP again. <core> is the full version string
+#       of the core, e.g. 3.7.0-pre-nightly-2026-12-06.
+#   /Documentation/<channel>/<folder>/html-metaprosip
+#       the documentation, next to the html/ of OpenMS, which links to it; it links into
+#       that html/ through the tag file of the core (relative links, so the same pages
+#       work on the archive server and installed in share/doc next to the OpenMS
+#       documentation). MetaProSIP --help points here.
+#
+# The folder: for a tag vX.Y.Z the OpenMS release X.Y.Z (release/X.Y.Z; a tag
+# vX.Y.Z-rc<N> takes rc<N>/X.Y.Z); push the tag once OpenMS has published that release.
+# Otherwise a nightly, nightly/<date>: the input core_version (nightly.yml passes the date
+# of the OpenMS nightly that started it), else the date of this run. The 'latest' links
+# of the archive belong to OpenMS and are not touched.
+#
+# Uploading needs the secrets ARCHIVE_RRSYNC_SSH/_USER/_HOST/_PORT; a run that is to
+# deploy fails without them instead of uploading nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: >-
+          Upload the payloads and the documentation to the archive server. Off, the
+          workflow only builds and keeps its artifacts on the run (a dry run).
+        type: boolean
+        default: false
+      core_version:
+        description: "Nightly builds: the date YYYY.MM.DD of the OpenMS nightly to build on (default: today)"
+        type: string
+        default: ""
+  # used by nightly.yml
+  workflow_call:
+    inputs:
+      deploy:
+        type: boolean
+        default: true
+      core_version:
+        type: string
+        default: ""
+  push:
+    tags:
+      - 'v[0-9]*'
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: "Version"
+    runs-on: ubuntu-latest
+    outputs:
+      has_version: ${{ steps.version.outputs.has_version }}
+      # the folder on the archive server: X.Y.Z or the date of a nightly
+      version: ${{ steps.nightly.outputs.version || steps.version.outputs.version }}
+      # the channel on the archive server: release, rc<N> or nightly
+      version_type: ${{ steps.version.outputs.type }}
+      deploy: ${{ steps.deploy.outputs.deploy }}
+    steps:
+      # (a sparse checkout in cone mode always has the files of the root, CMakeLists.txt)
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+
+      - name: Parse the Version Number
+        id: version
+        uses: ./.github/actions/version
+
+      # find_package(OpenMS <version> EXACT): a tag can only be built against the OpenMS
+      # release of the version in CMakeLists.txt
+      - name: Check the Version of a Tag
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          TYPE: ${{ steps.version.outputs.type }}
+        run: |
+          if [[ "$TYPE" == nightly ]]; then
+            echo >&2 "ERROR: the tag $GITHUB_REF_NAME is no version vX.Y.Z or vX.Y.Z-rc<N>"
+            exit 1
+          fi
+          own=$(sed -nE 's/^set\(OPENMS_METAPROSIP_VERSION ([0-9]+\.[0-9]+\.[0-9]+)\)$/\1/p' CMakeLists.txt)
+          if [[ "$own" != "$VERSION" ]]; then
+            echo >&2 "ERROR: the tag $GITHUB_REF_NAME is version $VERSION, CMakeLists.txt has '$own'"
+            exit 1
+          fi
+
+      # The folder nightly/<date> of the OpenMS nightly that started this run. The date of
+      # this run would name the next day's folder after midnight UTC, which does not exist yet.
+      - name: Take the Date of the OpenMS Nightly
+        id: nightly
+        if: inputs.core_version != ''
+        shell: bash
+        env:
+          CORE_VERSION: ${{ inputs.core_version }}
+          TYPE: ${{ steps.version.outputs.type }}
+        run: |
+          if [[ ! "$CORE_VERSION" =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}$ ]]; then
+            echo >&2 "ERROR: core_version '$CORE_VERSION' is not a nightly date YYYY.MM.DD"
+            exit 1
+          fi
+          if [[ "$TYPE" != nightly ]]; then
+            echo >&2 "ERROR: core_version is for nightly builds, this is a build of type '$TYPE'"
+            exit 1
+          fi
+          echo "version=$CORE_VERSION" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Decide on Deploying
+        id: deploy
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          DEPLOY: ${{ inputs.deploy }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          # a push of a tag always deploys, otherwise the input decides; never from a fork
+          if [[ "$REPOSITORY" == OpenMS/OpenMS-MetaProSIP && ( "$EVENT" == push || "$DEPLOY" == true ) ]]; then
+            echo "deploy=true" | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "deploy=false" | tee -a "$GITHUB_OUTPUT"
+          fi
+
+  build-and-test:
+    name: "Build, Test, and Make the Payload (Linux ${{ matrix.arch }})"
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            arch: x86_64
+          - os: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install Dependencies
+        id: deps
+        uses: ./.github/actions/dependencies
+        with:
+          compiler: g++
+          doc: "true"
+
+      - name: Provide the OpenMS Core
+        id: core
+        uses: ./.github/actions/openms-core
+        with:
+          mode: sdk
+          channel: ${{ needs.version.outputs.version_type }}
+          version: ${{ needs.version.outputs.version }}
+          # the nightly of OpenMS may still be uploading when this run starts
+          wait: ${{ needs.version.outputs.version_type == 'nightly' && '120' || '0' }}
+
+      # The installer of the core has the tag file of its documentation (the SDK has
+      # none). The location '../html' is relative to html-metaprosip: the OpenMS
+      # documentation of the same folder on the archive server, and share/doc/html of
+      # an installation.
+      - name: Find the Tag File of the Core Documentation
+        id: tagfile
+        shell: bash
+        env:
+          INSTALL_DIR: ${{ steps.core.outputs.install_dir }}
+        run: |
+          tagfile="$INSTALL_DIR/share/doc/OpenMS.tag"
+          if [[ -f "$tagfile" ]]; then
+            echo "cmake_args=-DOPENMS_DOXYGEN_TAGFILE=$tagfile=../html" | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "::warning::The OpenMS installer has no $tagfile; the documentation of MetaProSIP is built without links into the OpenMS documentation."
+            echo "cmake_args=" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Build and Test OpenMS-MetaProSIP
+        id: build
+        uses: ./.github/actions/build
+        with:
+          compiler: g++
+          prefix_path: ${{ steps.core.outputs.prefix_path }};${{ steps.deps.outputs.cmake_prefix }}
+          topp_bin_dir: ${{ steps.core.outputs.bin_dir }}
+          core_version_fullstring: ${{ steps.core.outputs.version_fullstring }}
+          cmake_args: |
+            -DENABLE_DOCS=ON
+            ${{ steps.tagfile.outputs.cmake_args }}
+
+      # Before the payload: the documentation generator runs MetaProSIP with the tool
+      # registry of this build, which would register the tool twice once the payload is
+      # installed into the core below. A failure here does not stop the release: the
+      # payload is then made without the documentation (the install component
+      # doc_metaprosip installs only what was built).
+      - name: Build the Documentation
+        id: doc
+        continue-on-error: true
+        shell: bash
+        env:
+          PRESET: ${{ steps.build.outputs.preset }}
+        run: cmake --build "build/$PRESET" --target doc
+
+      - name: Report a Failed Documentation Build
+        if: steps.doc.outcome == 'failure'
+        shell: bash
+        run: echo "::warning::The documentation could not be built; the payload for Linux ${{ matrix.arch }} does not contain it and none is uploaded from it."
+
+      # One copy of the html for the archive (deploy-docs below).
+      - name: Upload the Documentation
+        if: steps.doc.outcome == 'success' && matrix.arch == 'x86_64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: documentation-metaprosip
+          path: build/${{ steps.build.outputs.preset }}/doc/html-metaprosip
+          if-no-files-found: error
+
+      - name: Create the Runtime Payload
+        id: payload
+        shell: bash
+        env:
+          PRESET: ${{ steps.build.outputs.preset }}
+          TOOL_COMMIT: ${{ github.sha }}
+          CORE_COMMIT: ${{ steps.core.outputs.commit }}
+          CORE_FULLSTRING: ${{ steps.core.outputs.version_fullstring }}
+          CORE_CHANNEL: ${{ needs.version.outputs.version_type }}
+          CORE_FOLDER: ${{ needs.version.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [[ "$(uname -m)" != "$ARCH" ]]; then
+            echo >&2 "ERROR: this runner is $(uname -m), the matrix says $ARCH"
+            exit 1
+          fi
+          name="OpenMS-MetaProSIP-$CORE_FULLSTRING-Linux-$ARCH"
+          python3 tools/ci/payload.py create --build-dir "build/$PRESET" --out-dir "$RUNNER_TEMP/payload" \
+            --name "$name" --components doc_metaprosip \
+            --tool-commit "$TOOL_COMMIT" --core-commit "$CORE_COMMIT" --core-fullstring "$CORE_FULLSTRING" \
+            --core-channel "$CORE_CHANNEL" --core-folder "$CORE_FOLDER" --run-url "$RUN_URL"
+          echo "name=$name" >>"$GITHUB_OUTPUT"
+
+      # The payload as a user gets it: installed into the prefix of the core it was
+      # built against (checked by the build IDs) and run from there in a clean
+      # environment with the installed registry and FuzzyDiff (tools/ci/test_installed.sh).
+      - name: Test the Payload Installed into the Core
+        shell: bash
+        env:
+          TOPP_BIN_DIR: ${{ steps.core.outputs.bin_dir }}
+          NAME: ${{ steps.payload.outputs.name }}
+        run: |
+          set -euo pipefail
+          prefix=$(dirname "$TOPP_BIN_DIR")
+          python3 tools/ci/payload.py check-core \
+            --payload-json "$RUNNER_TEMP/payload/$NAME-payload.json" --core-prefix "$prefix"
+          as_owner=()
+          if [[ ! -w "$prefix/bin" ]]; then
+            as_owner=(sudo)
+          fi
+          "${as_owner[@]}" tar -xzf "$RUNNER_TEMP/payload/$NAME-payload.tar.gz" -C "$prefix"
+          tools/ci/test_installed.sh "$prefix" "$GITHUB_WORKSPACE/src/tests/topp"
+
+      - name: Upload the Runtime Payload
+        uses: actions/upload-artifact@v4
+        with:
+          name: payload-Linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/payload/
+          if-no-files-found: error
+
+  # Into the folder of the OpenMS installers of the same version, next to the core the
+  # payloads were built against.
+  deploy-payload:
+    name: "Deploy the Payloads"
+    if: needs.version.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    needs:
+      - version
+      - build-and-test
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+
+      - name: Check the Archive Credentials
+        shell: bash
+        env:
+          KEY: ${{ secrets.ARCHIVE_RRSYNC_SSH }}
+          USER: ${{ secrets.ARCHIVE_RRSYNC_USER }}
+          HOST: ${{ secrets.ARCHIVE_RRSYNC_HOST }}
+        run: |
+          if [[ -z "$KEY" || -z "$USER" || -z "$HOST" ]]; then
+            echo >&2 "ERROR: the secrets ARCHIVE_RRSYNC_SSH/_USER/_HOST/_PORT are not available to this repository; nothing can be uploaded."
+            exit 1
+          fi
+
+      - name: Download the Payloads
+        uses: actions/download-artifact@v4
+        with:
+          pattern: payload-*
+          merge-multiple: true
+          path: ${{ github.workspace }}/downloads
+
+      - name: List the Payloads
+        shell: bash
+        run: ls -l downloads
+
+      - name: Upload the Payloads
+        uses: ./.github/actions/rsync
+        with:
+          key: ${{ secrets.ARCHIVE_RRSYNC_SSH }}
+          user: ${{ secrets.ARCHIVE_RRSYNC_USER }}
+          host: ${{ secrets.ARCHIVE_RRSYNC_HOST }}
+          port: ${{ secrets.ARCHIVE_RRSYNC_PORT }}
+          src: ${{ github.workspace }}/downloads/*
+          dst: /OpenMSInstaller/${{ needs.version.outputs.version_type }}/${{ needs.version.outputs.version }}
+          # rsync creates only the last directory of dst by itself; the folder of a
+          # release exists if OpenMS published its installers first, the nightly/
+          # folder exists anyway
+          mkpath: ${{ needs.version.outputs.has_version }}
+
+  # Next to the html of OpenMS of the same version: /Documentation/<type>/<version>/html-metaprosip.
+  deploy-docs:
+    name: "Deploy the Documentation"
+    if: needs.version.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    needs:
+      - version
+      - build-and-test
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+
+      - name: Check the Archive Credentials
+        shell: bash
+        env:
+          KEY: ${{ secrets.ARCHIVE_RRSYNC_SSH }}
+          USER: ${{ secrets.ARCHIVE_RRSYNC_USER }}
+          HOST: ${{ secrets.ARCHIVE_RRSYNC_HOST }}
+        run: |
+          if [[ -z "$KEY" || -z "$USER" || -z "$HOST" ]]; then
+            echo >&2 "ERROR: the secrets ARCHIVE_RRSYNC_SSH/_USER/_HOST/_PORT are not available to this repository; nothing can be uploaded."
+            exit 1
+          fi
+
+      - name: Download the Documentation
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: documentation-metaprosip
+          path: ${{ github.workspace }}/html-metaprosip
+
+      - name: Upload the Documentation
+        if: steps.download.outcome == 'success'
+        uses: ./.github/actions/rsync
+        with:
+          key: ${{ secrets.ARCHIVE_RRSYNC_SSH }}
+          user: ${{ secrets.ARCHIVE_RRSYNC_USER }}
+          host: ${{ secrets.ARCHIVE_RRSYNC_HOST }}
+          port: ${{ secrets.ARCHIVE_RRSYNC_PORT }}
+          src: ${{ github.workspace }}/html-metaprosip
+          dst: /Documentation/${{ needs.version.outputs.version_type }}/${{ needs.version.outputs.version }}
+          mkpath: ${{ needs.version.outputs.has_version }}

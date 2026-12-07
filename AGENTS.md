@@ -57,7 +57,7 @@ OpenMS-MetaProSIP/
 │   ├── topp/                  # MetaProSIP.cpp, executables.cmake (tool declarations)
 │   └── tests/topp/            # TOPP tests and their data, FuzzyDiff.ini, registry/INI checks
 ├── doc/                       # doxygen setup, main page, ToolDocumenter (generated .cli/.html)
-├── cmake/                     # find_openms, tool macros (a copy of the core's, see below),
+├── cmake/                     # find_openms (the tool macros come from the OpenMS package),
 │                              # install and package macros
 ├── tools/ci/                  # dependency scripts for CI and users; payload.py (runtime payload for
 │                              # OpenMS-Distribution), test_installed.sh (test of an installed MetaProSIP)
@@ -77,6 +77,12 @@ OpenMS-MetaProSIP/
   default mode `sdk`; on Windows Boost then comes from the runner's vcpkg). The nightly workflow
   and a dispatch with `core_ref` build OpenMS `develop` (or that ref) from source instead
   (`OPENMS_CORE_DEFAULT_REF` in `.github/workflows/test.yml`).
+- **Publishing**: `.github/workflows/release.yml` builds against the SDK of one archive folder
+  (`nightly/<date>` on the `openms-core-nightly` dispatch from the OpenMS release workflow,
+  `release/X.Y.Z` for a tag `vX.Y.Z`) and uploads the Linux payloads (with documentation) to
+  `/OpenMSInstaller/<channel>/<folder>/` and the documentation to
+  `/Documentation/<channel>/<folder>/html-metaprosip` (needs the `ARCHIVE_RRSYNC_*` secrets).
+  It never touches the `latest` links of the archive.
 
 ## Guidelines
 

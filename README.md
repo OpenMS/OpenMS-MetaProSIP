@@ -70,11 +70,25 @@ and the core it was built against (version and the GNU build IDs of the core lib
 executable links). Before it is uploaded, CI installs it into the prefix of that core and
 reproduces the reference CSVs with the installed tool (`tools/ci/test_installed.sh`).
 
+The payloads of the nightlies and releases are published on the archive server next to
+the OpenMS installers they were built against (`.github/workflows/release.yml`):
+`https://archive.openms.de/openms/OpenMSInstaller/<channel>/<folder>/OpenMS-MetaProSIP-<core>-Linux-<x86_64|aarch64>-payload.tar.gz`
+and `.json`, where `<channel>/<folder>` is `nightly/<date>` or `release/<X.Y.Z>` and `<core>`
+the full version string of that OpenMS. These payloads also contain the documentation
+(`share/doc/html-metaprosip`). The nightly payloads are made when OpenMS has uploaded its
+nightly installers (it sends the `openms-core-nightly` dispatch); a release is made by
+pushing the tag `vX.Y.Z` once OpenMS X.Y.Z is published.
+
 ### Documentation
 
 With doxygen installed, the target `doc` builds the documentation of MetaProSIP
 (`<build>/doc/html-metaprosip/index.html`), linked to the OpenMS documentation through the
 tag file of the core (`OPENMS_DOXYGEN_TAGFILE`).
+
+The documentation of the nightlies and releases is published next to the OpenMS
+documentation of the same version, e.g.
+[nightly/latest/html-metaprosip](https://www.openms.de/doxygen/nightly/latest/html-metaprosip/index.html),
+which `MetaProSIP --help` links.
 
 ## Usage
 
