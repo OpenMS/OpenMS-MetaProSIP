@@ -41,8 +41,8 @@ inputs:
     description: >-
       source: 'true' builds the current commit of 'ref' unless it is cached already.
       'false' takes the newest cached build of 'ref' if there is one, even if 'ref'
-      has moved on since (the nightly workflow refreshes it every day), so a pull
-      request does not wait for a build of the core.
+      has moved on since (the nightly workflow refreshes it every day), so a run in
+      mode 'source' without core_exact does not wait for a build of the core.
     required: false
     default: "false"
   channel:
