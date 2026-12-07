@@ -12,6 +12,13 @@ name: "Release"
 #       OpenMS installation of the same folder (checked by the GNU build IDs of the core
 #       libraries) instead of building MetaProSIP again. <core> is the full version string
 #       of the core, e.g. 3.7.0-pre-nightly-2026-12-06.
+#   /OpenMSInstaller/<channel>/<folder>/OpenMS-MetaProSIP-<core>-Win64.exe
+#   /OpenMSInstaller/<channel>/<folder>/OpenMS-MetaProSIP-<core>-macOS-Silicon.pkg
+#       the Windows and macOS installers: add-ons that install MetaProSIP into the
+#       installation of the OpenMS installer of the same folder (cmake/package_nsis.cmake,
+#       cmake/package_mac_productbuild.cmake), each smoke tested on a fresh runner after
+#       that OpenMS installer. OpenMS-Distribution bundles them with the installers of the
+#       core and the other add-ons into one installer per platform.
 #   /Documentation/<channel>/<folder>/html-metaprosip
 #       the documentation, next to the html/ of OpenMS, which links to it; it links into
 #       that html/ through the tag file of the core (relative links, so the same pages
@@ -25,7 +32,11 @@ name: "Release"
 # of the archive belong to OpenMS and are not touched.
 #
 # Uploading needs the secrets ARCHIVE_RRSYNC_SSH/_USER/_HOST/_PORT; a run that is to
-# deploy fails without them instead of uploading nothing.
+# deploy fails without them instead of uploading nothing. The macOS installer is signed
+# and notarized with the Apple secrets APPLE_DEVELOPER_ID_APPLICATION_CERT/_PASSWORD,
+# APPLE_DEVELOPER_ID_INSTALLER_CERT/_PASSWORD, KEYCHAIN_PASSWORD and
+# APPLE_APP_SPECIFIC_NOTARIZATION_PASSWORD (as in OpenMS and OpenMS-TOPP-GUI); without
+# them it is signed ad hoc and not notarized.
 on:
   workflow_dispatch:
     inputs:
@@ -275,6 +286,290 @@ jobs:
           path: ${{ runner.temp }}/payload/
           if-no-files-found: error
 
+  # The Windows and macOS installers. A job of their own, so that a failure here does not
+  # hold back the Linux payloads, which OpenMS-Distribution builds its DEB from.
+  installer:
+    name: "Build, Test, and Make the Installer (${{ matrix.os }})"
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            compiler: cl.exe
+            package_type: nsis
+          - os: macos-15
+            compiler: xcode
+            package_type: pkg
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install Dependencies
+        id: deps
+        uses: ./.github/actions/dependencies
+        with:
+          compiler: ${{ matrix.compiler }}
+          doc: "true"
+
+      - name: Provide the OpenMS Core
+        id: core
+        uses: ./.github/actions/openms-core
+        with:
+          mode: sdk
+          channel: ${{ needs.version.outputs.version_type }}
+          version: ${{ needs.version.outputs.version }}
+          # the nightly of OpenMS may still be uploading when this run starts
+          wait: ${{ needs.version.outputs.version_type == 'nightly' && '120' || '0' }}
+
+      # As for the payloads (see there); the installers of the core may have no tag file.
+      - name: Find the Tag File of the Core Documentation
+        id: tagfile
+        shell: bash
+        env:
+          INSTALL_DIR: ${{ steps.core.outputs.install_dir }}
+        run: |
+          tagfile="$INSTALL_DIR/share/doc/OpenMS.tag"
+          if [[ -f "$tagfile" ]]; then
+            echo "cmake_args=-DOPENMS_DOXYGEN_TAGFILE=$tagfile=../html" | tee -a "$GITHUB_OUTPUT"
+          else
+            echo "::notice::The OpenMS installer has no $tagfile; the documentation of MetaProSIP in the installer is built without links into the OpenMS documentation."
+            echo "cmake_args=" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Build and Test OpenMS-MetaProSIP
+        id: build
+        uses: ./.github/actions/build
+        with:
+          compiler: ${{ matrix.compiler }}
+          prefix_path: ${{ steps.core.outputs.prefix_path }};${{ steps.deps.outputs.cmake_prefix }}
+          topp_bin_dir: ${{ steps.core.outputs.bin_dir }}
+          core_version_fullstring: ${{ steps.core.outputs.version_fullstring }}
+          cmake_args: |
+            -DENABLE_DOCS=ON
+            ${{ steps.tagfile.outputs.cmake_args }}
+
+      # A failure here does not stop the release: the installer is then made without the
+      # documentation (the install component doc_metaprosip installs only what was built).
+      - name: Build the Documentation
+        id: doc
+        continue-on-error: true
+        shell: bash
+        env:
+          PRESET: ${{ steps.build.outputs.preset }}
+        run: cmake --build "build/$PRESET" --target doc
+
+      - name: Report a Failed Documentation Build
+        if: steps.doc.outcome == 'failure'
+        shell: bash
+        run: echo "::warning::The documentation could not be built; the installer for ${{ runner.os }} does not contain it."
+
+      - name: Import Apple Developer Certificates
+        id: apple-certs
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_DEVELOPER_ID_APPLICATION_CERT }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_APPLICATION_PASSWORD }}
+          INSTALLER_CERTIFICATE: ${{ secrets.APPLE_DEVELOPER_ID_INSTALLER_CERT }}
+          INSTALLER_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_INSTALLER_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: |
+          if [[ -n "$APPLE_CERTIFICATE" ]]; then
+            echo "$APPLE_CERTIFICATE" | base64 --decode > certificate.p12
+            echo "$INSTALLER_CERTIFICATE" | base64 --decode > installer_certificate.p12
+            security create-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
+            security list-keychains -d user -s build.keychain
+            security default-keychain -s build.keychain
+            security unlock-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
+            security set-keychain-settings -t 3600 -u build.keychain
+            security import certificate.p12 -k build.keychain -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productbuild
+            security import installer_certificate.p12 -k build.keychain -P "$INSTALLER_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productsign -T /usr/bin/productbuild
+            security set-key-partition-list -S apple-tool:,apple:,codesign:,productsign:,productbuild: -s -k "$KEYCHAIN_PASSWORD" build.keychain
+            rm -f certificate.p12 installer_certificate.p12
+
+            echo "=== Available signing identities ==="
+            security find-identity -v -p codesigning build.keychain
+            echo "has_cert=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "::warning::No Apple certificates (secrets APPLE_DEVELOPER_ID_*): the macOS installer is signed ad hoc and not notarized."
+            echo "has_cert=false" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Package
+        shell: bash
+        env:
+          PACKAGE_TYPE: ${{ matrix.package_type }}
+          HAVE_APPLE_CERT: ${{ runner.os == 'macOS' && steps.apple-certs.outputs.has_cert || 'false' }}
+          SIGNING_IDENTITY: "Developer ID Application: OpenMS Inc. (C64UCGJ5PL)"
+          CPACK_PRODUCTBUILD_IDENTITY_NAME: "Developer ID Installer: OpenMS Inc. (C64UCGJ5PL)"
+          PRESET: ${{ steps.build.outputs.preset }}
+          MACOSX_DEPLOYMENT_TARGET: "15.0"
+        run: |
+          set -euo pipefail
+          build_dir="$GITHUB_WORKSPACE/build/$PRESET"
+
+          cmake_options=("-DPACKAGE_TYPE=$PACKAGE_TYPE")
+          if [[ "$HAVE_APPLE_CERT" == "true" ]]; then
+            cmake_options+=(
+              "-DSIGNING_IDENTITY=$SIGNING_IDENTITY"
+              "-DCPACK_PRODUCTBUILD_IDENTITY_NAME=$CPACK_PRODUCTBUILD_IDENTITY_NAME"
+            )
+          fi
+
+          # makensis.exe opens every staged file through the Win32 file APIs, which are
+          # bound by MAX_PATH (260 characters). CPack stages below the build directory by
+          # default; a short, fixed staging directory keeps the paths well below the limit.
+          # The installer is moved back next to the other build output below.
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            rm -rf "/c/cpk"
+            mkdir -p "/c/cpk"
+            cmake_options+=("-DCPACK_PACKAGE_DIRECTORY=C:/cpk")
+          fi
+
+          cmake "${cmake_options[@]}" "$build_dir"
+
+          if ! cmake --build "$build_dir" --target dist; then
+            if [[ "$RUNNER_OS" == "Windows" ]]; then
+              cat /c/cpk/_CPack_Packages/win64/NSIS/NSISOutput.log || true
+            fi
+            exit 1
+          fi
+
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            mv /c/cpk/OpenMS-MetaProSIP-*.exe "$build_dir/"
+          fi
+          ls -l "$build_dir"/OpenMS-MetaProSIP-*
+
+      # Submits the signed installer to Apple for notarization and staples the ticket.
+      - name: Notarize the macOS Installer
+        if: runner.os == 'macOS' && steps.apple-certs.outputs.has_cert == 'true'
+        shell: bash
+        env:
+          APPLE_APP_SPECIFIC_NOTARIZATION_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_NOTARIZATION_PASSWORD }}
+          TEAM_ID: "C64UCGJ5PL"
+          PRESET: ${{ steps.build.outputs.preset }}
+        run: |
+          set -euo pipefail
+          cd "build/$PRESET"
+          pkg=$(find . -maxdepth 1 -name 'OpenMS-MetaProSIP-*.pkg' | head -n 1)
+          if [[ -z "$pkg" ]]; then
+            echo >&2 "ERROR: no OpenMS-MetaProSIP-*.pkg in build/$PRESET"
+            exit 1
+          fi
+          "$GITHUB_WORKSPACE/cmake/MacOSX/notarize.sh" "$pkg" "de.openms.metaprosip" \
+            "apple@openms.de" "APPLE_APP_SPECIFIC_NOTARIZATION_PASSWORD" "$TEAM_ID" \
+            "$GITHUB_WORKSPACE/build/$PRESET"
+          pkgutil --check-signature "$pkg"
+          spctl -a -vvv -t install "$pkg"
+
+      - name: Upload the Installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ runner.os }}-${{ runner.arch }}
+          if-no-files-found: error
+          path: |
+            build/${{ steps.build.outputs.preset }}/OpenMS-MetaProSIP-*.exe
+            build/${{ steps.build.outputs.preset }}/OpenMS-MetaProSIP-*.pkg
+
+  # Installs each installer the way users do, on a fresh runner: the OpenMS installer of the
+  # same folder first, then MetaProSIP into its installation. Runs the TOPP test of
+  # MetaProSIP with the installed executable (tools/ci/test_installed.sh) and, on Windows,
+  # uninstalls MetaProSIP again and checks that exactly its files are gone.
+  smoke-test-installer:
+    name: "Smoke Test the Installer (${{ matrix.os }})"
+    needs:
+      - version
+      - installer
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Download the Installer
+        uses: actions/download-artifact@v4
+        with:
+          name: installer-${{ runner.os }}-${{ runner.arch }}
+          path: ${{ runner.temp }}/installer
+
+      - name: Install the OpenMS Installer
+        id: core
+        uses: ./.github/actions/openms-core
+        with:
+          mode: sdk
+          sdk: "false"
+          channel: ${{ needs.version.outputs.version_type }}
+          version: ${{ needs.version.outputs.version }}
+
+      - name: Install MetaProSIP (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for pkg in "$RUNNER_TEMP"/installer/OpenMS-MetaProSIP-*.pkg; do
+            sudo installer -pkg "$pkg" -target /
+          done
+          pkgutil --pkgs | grep '^de\.openms\.metaprosip'
+
+      # The add-on installer finds the OpenMS installation in the registry. Silent mode
+      # needs the install mode of that installation (all users, see openms-core).
+      - name: Install MetaProSIP (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          INSTALL_DIR: ${{ steps.core.outputs.install_dir }}
+        run: |
+          $exe = Get-ChildItem "$env:RUNNER_TEMP\installer\OpenMS-MetaProSIP-*.exe" | Select-Object -First 1
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList '/S', '/allusers' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "The MetaProSIP installer failed with exit code $($p.ExitCode)" }
+          # its own entry in the list of installed programs, pointing at the core's folder
+          $key = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenMS-MetaProSIP'
+          $location = (Get-ItemProperty -Path $key).InstallLocation.TrimEnd('\')
+          $dir = $env:INSTALL_DIR -replace '/', '\'
+          if ($location -ne $dir) { throw "The MetaProSIP installer registered '$location', not the OpenMS folder '$dir'" }
+
+      - name: Run the Installed MetaProSIP
+        shell: bash
+        env:
+          INSTALL_DIR: ${{ steps.core.outputs.install_dir }}
+        run: tools/ci/test_installed.sh "$INSTALL_DIR" "$GITHUB_WORKSPACE/src/tests/topp"
+
+      # _?=<folder> runs the uninstaller in place, so that Start-Process waits for it
+      # (otherwise it copies itself to the temporary folder and returns at once); the
+      # uninstaller of the core runs it the same way. It cannot delete itself then.
+      - name: Uninstall MetaProSIP (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          INSTALL_DIR: ${{ steps.core.outputs.install_dir }}
+        run: |
+          $dir = $env:INSTALL_DIR -replace '/', '\'
+          $uninstaller = Join-Path $dir 'uninstall-metaprosip.exe'
+          if (-not (Test-Path $uninstaller)) { throw "There is no $uninstaller" }
+          $p = Start-Process -FilePath $uninstaller -ArgumentList '/S', '/allusers', "_?=$dir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "The MetaProSIP uninstaller failed with exit code $($p.ExitCode)" }
+          Remove-Item $uninstaller
+          $errors = @()
+          foreach ($f in 'bin\MetaProSIP.exe', 'share\OpenMS\TOOLS\MetaProSIP.tsv', 'share\doc\OpenMS-MetaProSIP', 'share\doc\html-metaprosip', 'Uninstall-MetaProSIP.dat') {
+            if (Test-Path (Join-Path $dir $f)) { $errors += "left behind: $f" }
+          }
+          foreach ($f in 'bin\OpenMS.dll', 'bin\FileInfo.exe', 'bin\FuzzyDiff.exe', 'share\OpenMS\TOOLS\OpenMS.tsv', 'uninstall.exe') {
+            if (-not (Test-Path (Join-Path $dir $f))) { $errors += "removed a file of the core: $f" }
+          }
+          if (Test-Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenMS-MetaProSIP') {
+            $errors += 'the entry OpenMS-MetaProSIP is still in the list of installed programs'
+          }
+          if ($errors.Count -gt 0) { throw ($errors -join "`n") }
+          Write-Output "MetaProSIP was uninstalled from $dir; the files of the core are still there."
+
   # Into the folder of the OpenMS installers of the same version, next to the core the
   # payloads were built against.
   deploy-payload:
@@ -325,6 +620,54 @@ jobs:
           # rsync creates only the last directory of dst by itself; the folder of a
           # release exists if OpenMS published its installers first, the nightly/
           # folder exists anyway
+          mkpath: ${{ needs.version.outputs.has_version }}
+
+  # Next to the installers of the core of the same version, which they install into.
+  deploy-installer:
+    name: "Deploy the Installers"
+    if: needs.version.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    needs:
+      - version
+      - smoke-test-installer
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions
+          persist-credentials: false
+
+      - name: Check the Archive Credentials
+        shell: bash
+        env:
+          KEY: ${{ secrets.ARCHIVE_RRSYNC_SSH }}
+          USER: ${{ secrets.ARCHIVE_RRSYNC_USER }}
+          HOST: ${{ secrets.ARCHIVE_RRSYNC_HOST }}
+        run: |
+          if [[ -z "$KEY" || -z "$USER" || -z "$HOST" ]]; then
+            echo >&2 "ERROR: the secrets ARCHIVE_RRSYNC_SSH/_USER/_HOST/_PORT are not available to this repository; nothing can be uploaded."
+            exit 1
+          fi
+
+      - name: Download the Installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          merge-multiple: true
+          path: ${{ github.workspace }}/downloads
+
+      - name: List the Installers
+        shell: bash
+        run: ls -l downloads
+
+      - name: Upload the Installers
+        uses: ./.github/actions/rsync
+        with:
+          key: ${{ secrets.ARCHIVE_RRSYNC_SSH }}
+          user: ${{ secrets.ARCHIVE_RRSYNC_USER }}
+          host: ${{ secrets.ARCHIVE_RRSYNC_HOST }}
+          port: ${{ secrets.ARCHIVE_RRSYNC_PORT }}
+          src: ${{ github.workspace }}/downloads/*
+          dst: /OpenMSInstaller/${{ needs.version.outputs.version_type }}/${{ needs.version.outputs.version }}
           mkpath: ${{ needs.version.outputs.has_version }}
 
   # Next to the html of OpenMS of the same version: /Documentation/<type>/<version>/html-metaprosip.

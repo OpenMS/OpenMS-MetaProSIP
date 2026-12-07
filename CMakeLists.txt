@@ -27,6 +27,8 @@ endif()
 project("OpenMS_MetaProSIP" VERSION ${OPENMS_METAPROSIP_VERSION} LANGUAGES CXX)
 
 list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake/Modules")
+## the NSIS script of the Windows installer (NSIS.template.in), which CPack looks for here
+list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake/Windows")
 
 if (MINGW OR MSYS)
   message(FATAL_ERROR "MSYS and/or MinGW are not supported! Please use a Visual Studio environment!")
@@ -83,18 +85,37 @@ include(${PROJECT_SOURCE_DIR}/cmake/install_macros.cmake)
 
 #------------------------------------------------------------------------------
 # Packaging: an add-on package, installed on top of the package of the OpenMS core of
-# the same version. A combined installer of OpenMS and its add-ons is built by
-# OpenMS/OpenMS-Distribution from the install components of this project.
+# the same version (into its prefix). OpenMS/OpenMS-Distribution builds a combined DEB of
+# OpenMS and its add-ons from the install components of this project, and combined
+# Windows and macOS installers from the installers of the core and the add-ons.
 #------------------------------------------------------------------------------
 set(VALID_PACKAGE_TYPES "none" # make/make install
                         "deb"  # Debian package, installed on top of the openms package
-                        "rpm") # RPM package, installed on top of the openms package
+                        "rpm"  # RPM package, installed on top of the openms package
+                        "pkg"  # macOS productbuild installer, installed into the OpenMS folder
+                        "nsis") # Windows installer, installed into the OpenMS installation
 set(PACKAGE_TYPE "none" CACHE STRING "Package type: ${VALID_PACKAGE_TYPES}")
 message(STATUS "Package type is '${PACKAGE_TYPE}'")
 is_valid_package(${PACKAGE_TYPE})
 
 ## The install component of the tool and its registry entry
 set(OPENMS_METAPROSIP_COMPONENT MetaProSIP)
+
+## macOS code signing (as for the packages of OpenMS and OpenMS-TOPP-GUI; MetaProSIP loads
+## the libraries of the core, which the hardened runtime allows only if both are signed by
+## the same team)
+##   SIGNING_IDENTITY - Developer ID Application certificate identity
+##   CPACK_PRODUCTBUILD_IDENTITY_NAME - Developer ID Installer certificate identity (for .pkg)
+if("${PACKAGE_TYPE}" STREQUAL "pkg")
+  if (NOT DEFINED SIGNING_IDENTITY OR "${SIGNING_IDENTITY}" STREQUAL "" OR "${SIGNING_IDENTITY}" STREQUAL "-")
+    message(WARNING "Trying to create a macOS package without SIGNING_IDENTITY being set. "
+                    "Using the ad hoc identity. The package will NOT be notarized.")
+    set(CPACK_BUNDLE_APPLE_CERT_APP "-")
+  else()
+    set(CPACK_BUNDLE_APPLE_CERT_APP "${SIGNING_IDENTITY}")
+    message(STATUS "Code signing identity: ${SIGNING_IDENTITY}")
+  endif()
+endif()
 
 #------------------------------------------------------------------------------
 # Build and install layout: the one of the OpenMS core, so that MetaProSIP installed
@@ -194,6 +215,12 @@ if(NOT "${PACKAGE_TYPE}" STREQUAL "none")
   elseif("${PACKAGE_TYPE}" STREQUAL "deb")
     set(CPACK_GENERATOR "DEB")
     include(cmake/package_deb.cmake)
+  elseif("${PACKAGE_TYPE}" STREQUAL "pkg")
+    set(CPACK_GENERATOR "productbuild")
+    include(cmake/package_mac_productbuild.cmake)
+  elseif("${PACKAGE_TYPE}" STREQUAL "nsis")
+    set(CPACK_GENERATOR "NSIS")
+    include(cmake/package_nsis.cmake)
   endif()
   include(CPack)
   include(cmake/package_components.cmake)

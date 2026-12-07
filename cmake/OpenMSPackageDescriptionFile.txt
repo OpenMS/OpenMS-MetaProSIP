@@ -1,0 +1,7 @@
+This package contains MetaProSIP, the TOPP tool of OpenMS for protein-SIP
+experiments: it detects labeled peptides and infers their stable isotope
+incorporation.
+
+It is installed into the installation of OpenMS of the same version.
+
+For more information visit our website at www.OpenMS.de.

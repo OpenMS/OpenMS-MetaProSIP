@@ -58,7 +58,9 @@ OpenMS-MetaProSIP/
 │   └── tests/topp/            # TOPP tests and their data, FuzzyDiff.ini, registry/INI checks
 ├── doc/                       # doxygen setup, main page, ToolDocumenter (generated .cli/.html)
 ├── cmake/                     # find_openms (the tool macros come from the OpenMS package),
-│                              # install and package macros
+│                              # install and package macros; Windows/ (NSIS script of the
+│                              # installer), MacOSX/ (signing, notarization), Modules/ (the
+│                              # Distribution file of the macOS installer)
 ├── tools/ci/                  # dependency scripts for CI and users; payload.py (runtime payload for
 │                              # OpenMS-Distribution), test_installed.sh (test of an installed MetaProSIP)
 └── .github/                   # CI: openms-core action (provides the OpenMS core), build, workflows
@@ -79,10 +81,15 @@ OpenMS-MetaProSIP/
   (`OPENMS_CORE_DEFAULT_REF` in `.github/workflows/test.yml`).
 - **Publishing**: `.github/workflows/release.yml` builds against the SDK of one archive folder
   (`nightly/<date>` on the `openms-core-nightly` dispatch from the OpenMS release workflow,
-  `release/X.Y.Z` for a tag `vX.Y.Z`) and uploads the Linux payloads (with documentation) to
-  `/OpenMSInstaller/<channel>/<folder>/` and the documentation to
-  `/Documentation/<channel>/<folder>/html-metaprosip` (needs the `ARCHIVE_RRSYNC_*` secrets).
-  It never touches the `latest` links of the archive.
+  `release/X.Y.Z` for a tag `vX.Y.Z`) and uploads the Linux payloads (with documentation) and
+  the Windows/macOS installers to `/OpenMSInstaller/<channel>/<folder>/` and the documentation
+  to `/Documentation/<channel>/<folder>/html-metaprosip` (needs the `ARCHIVE_RRSYNC_*` secrets;
+  the macOS installer is signed and notarized with the `APPLE_*` secrets, otherwise signed ad
+  hoc). It never touches the `latest` links of the archive.
+- **Installers** (`PACKAGE_TYPE` `nsis`, `pkg`) are add-ons to the OpenMS installer of the same
+  version and install into its folder, like those of OpenMS-TOPP-GUI. The Windows uninstaller
+  must stay `uninstall-<name>.exe`: the OpenMS uninstaller runs every `uninstall-*.exe` of its
+  folder before it removes the core.
 
 ## Guidelines
 
