@@ -31,6 +31,10 @@ name: "Release"
 # of the OpenMS nightly that started it), else the date of this run. The 'latest' links
 # of the archive belong to OpenMS and are not touched.
 #
+# A pull request that changes the packaging runs everything but the uploads against the
+# latest nightly (nightly/latest), so the installers are built and smoke tested before
+# they are merged.
+#
 # Uploading needs the secrets ARCHIVE_RRSYNC_SSH/_USER/_HOST/_PORT; a run that is to
 # deploy fails without them instead of uploading nothing. The macOS installer is signed
 # and notarized with the Apple secrets APPLE_DEVELOPER_ID_APPLICATION_CERT/_PASSWORD,
@@ -62,9 +66,23 @@ on:
   push:
     tags:
       - 'v[0-9]*'
+  # a dry run (never deploys, see "Decide on Deploying")
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'cmake/package_*.cmake'
+      - 'cmake/Modules/CPack*'
+      - 'cmake/MacOSX/**'
+      - 'cmake/Windows/**'
+      - 'tools/ci/payload.py'
+      - 'tools/ci/test_installed.sh'
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   version:
@@ -73,7 +91,7 @@ jobs:
     outputs:
       has_version: ${{ steps.version.outputs.has_version }}
       # the folder on the archive server: X.Y.Z or the date of a nightly
-      version: ${{ steps.nightly.outputs.version || steps.version.outputs.version }}
+      version: ${{ steps.pull-request.outputs.version || steps.nightly.outputs.version || steps.version.outputs.version }}
       # the channel on the archive server: release, rc<N> or nightly
       version_type: ${{ steps.version.outputs.type }}
       deploy: ${{ steps.deploy.outputs.deploy }}
@@ -127,6 +145,20 @@ jobs:
           fi
           echo "version=$CORE_VERSION" | tee -a "$GITHUB_OUTPUT"
 
+      # A pull request: the newest complete nightly, whatever its date
+      - name: Take the Latest Nightly
+        id: pull-request
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          TYPE: ${{ steps.version.outputs.type }}
+        run: |
+          if [[ "$TYPE" != nightly ]]; then
+            echo >&2 "ERROR: a pull request builds on the latest nightly, this is a build of type '$TYPE'"
+            exit 1
+          fi
+          echo "version=latest" | tee -a "$GITHUB_OUTPUT"
+
       - name: Decide on Deploying
         id: deploy
         shell: bash
@@ -135,7 +167,8 @@ jobs:
           DEPLOY: ${{ inputs.deploy }}
           REPOSITORY: ${{ github.repository }}
         run: |
-          # a push of a tag always deploys, otherwise the input decides; never from a fork
+          # a push of a tag always deploys, otherwise the input decides (a pull request has
+          # none: it never deploys); never from a fork
           if [[ "$REPOSITORY" == OpenMS/OpenMS-MetaProSIP && ( "$EVENT" == push || "$DEPLOY" == true ) ]]; then
             echo "deploy=true" | tee -a "$GITHUB_OUTPUT"
           else

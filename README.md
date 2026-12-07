@@ -87,7 +87,8 @@ after a smoke test that installs them after the OpenMS installer of that folder,
 installed MetaProSIP and, on Windows, uninstalls it again. The nightly payloads and
 installers are made when OpenMS has uploaded its nightly installers (it sends the
 `openms-core-nightly` dispatch); a release is made by pushing the tag `vX.Y.Z` once OpenMS
-X.Y.Z is published.
+X.Y.Z is published. A pull request that changes the packaging runs the same workflow against
+the latest nightly without uploading anything.
 
 ### Documentation
 

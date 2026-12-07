@@ -85,7 +85,9 @@ OpenMS-MetaProSIP/
   the Windows/macOS installers to `/OpenMSInstaller/<channel>/<folder>/` and the documentation
   to `/Documentation/<channel>/<folder>/html-metaprosip` (needs the `ARCHIVE_RRSYNC_*` secrets;
   the macOS installer is signed and notarized with the `APPLE_*` secrets, otherwise signed ad
-  hoc). It never touches the `latest` links of the archive.
+  hoc). It never touches the `latest` links of the archive. A pull request that changes the
+  packaging (`cmake/package_*.cmake`, `cmake/Windows`, `cmake/MacOSX`, ...) runs it against
+  `nightly/latest` as a dry run, without uploads.
 - **Installers** (`PACKAGE_TYPE` `nsis`, `pkg`) are add-ons to the OpenMS installer of the same
   version and install into its folder, like those of OpenMS-TOPP-GUI. The Windows uninstaller
   must stay `uninstall-<name>.exe`: the OpenMS uninstaller runs every `uninstall-*.exe` of its
