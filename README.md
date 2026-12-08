@@ -54,8 +54,14 @@ the shared data and the tool registry relative to the executable.
 ### Packages
 
 `-DPACKAGE_TYPE=deb` or `rpm` builds a package (`cpack` or the target `dist`) that
-installs on top of the `openms` package of exactly the same version. A combined installer
-of OpenMS and its add-ons is built by
+installs on top of the `openms` package of exactly the same version. `nsis` (Windows) and
+`pkg` (macOS) build installers that install MetaProSIP into the installation of the OpenMS
+installer of exactly the same version (adapted from the installers of
+[OpenMS-TOPP-GUI](https://github.com/OpenMS/OpenMS-TOPP-GUI)): the Windows installer finds
+it in the registry, has its own uninstaller (`uninstall-metaprosip.exe`, which the OpenMS
+uninstaller runs first) and its own entry in the list of installed programs; the macOS
+installer installs into `/Applications/OpenMS-<version>` and refuses a volume without it.
+Combined packages and installers of OpenMS and its add-ons are built by
 [OpenMS-Distribution](https://github.com/OpenMS/OpenMS-Distribution).
 
 ### Runtime payload
@@ -70,11 +76,34 @@ and the core it was built against (version and the GNU build IDs of the core lib
 executable links). Before it is uploaded, CI installs it into the prefix of that core and
 reproduces the reference CSVs with the installed tool (`tools/ci/test_installed.sh`).
 
+The payloads of the nightlies and releases are published on the archive server next to
+the OpenMS installers they were built against (`.github/workflows/release.yml`):
+`https://archive.openms.de/openms/OpenMSInstaller/<channel>/<folder>/OpenMS-MetaProSIP-<core>-Linux-<x86_64|aarch64>-payload.tar.gz`
+and `.json`, where `<channel>/<folder>` is `nightly/<date>` or `release/<X.Y.Z>` and `<core>`
+the full version string of that OpenMS. These payloads also contain the documentation
+(`share/doc/html-metaprosip`). The Windows and macOS installers are published in the same
+folder (`OpenMS-MetaProSIP-<core>-Win64.exe`, `OpenMS-MetaProSIP-<core>-macOS-Silicon.pkg`),
+after a smoke test that installs them after the OpenMS installer of that folder, runs the
+installed MetaProSIP and, on Windows, uninstalls it again. Next to each installer, its record
+(`<installer>.json`) names the OpenMS installer it was built against (file, URL, sha256; the
+build checks that the SDK it compiles against and that installer are one build): a folder can
+hold a later build of OpenMS of the same day under the same name, and OpenMS-Distribution
+combines an installer only with the OpenMS installer of its record. The nightly payloads and
+installers are made when OpenMS has uploaded its nightly installers (it sends the
+`openms-core-nightly` dispatch); a release is made by pushing the tag `vX.Y.Z` once OpenMS
+X.Y.Z is published. A pull request that changes the packaging runs the same workflow against
+the latest nightly without uploading anything.
+
 ### Documentation
 
 With doxygen installed, the target `doc` builds the documentation of MetaProSIP
 (`<build>/doc/html-metaprosip/index.html`), linked to the OpenMS documentation through the
 tag file of the core (`OPENMS_DOXYGEN_TAGFILE`).
+
+The documentation of the nightlies and releases is published next to the OpenMS
+documentation of the same version, e.g.
+[nightly/latest/html-metaprosip](https://www.openms.de/doxygen/nightly/latest/html-metaprosip/index.html),
+which `MetaProSIP --help` links.
 
 ## Usage
 

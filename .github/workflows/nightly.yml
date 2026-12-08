@@ -2,37 +2,75 @@ name: "Nightly"
 
 # Every night OpenMS-MetaProSIP is built and tested against the current OpenMS
 # develop branch, built from source. The CI of OpenMS no longer compiles MetaProSIP,
-# so this is where a change of the OpenMS API that breaks MetaProSIP shows up. Each
-# run also refreshes the cached build of OpenMS develop that the pull requests of this
-# repository use (OPENMS_CORE_DEFAULT_REF in test.yml).
+# so this is where a change of the OpenMS API that breaks MetaProSIP shows up, a day
+# before the pull requests of this repository, which build against the published
+# nightly SDK, see it. Each run also refreshes the cached build of OpenMS develop that a
+# run of test.yml with core_mode=source uses (OPENMS_CORE_DEFAULT_REF there).
 #
 # Triggers:
-#  - schedule: the source build and tests against OpenMS develop.
-#  - workflow_dispatch: the same against a given OpenMS branch, tag or commit.
+#  - schedule: the source build and tests against OpenMS develop (job 'test').
+#  - repository_dispatch, event type 'openms-core-nightly': sent by the release workflow
+#    of OpenMS (job trigger-addon-nightly) once it has uploaded the OpenMS nightly
+#    installers, and only then. This builds, tests and deploys the Linux payloads, the
+#    Windows/macOS installers with their records and the documentation of MetaProSIP on
+#    top of them (release.yml). OpenMS makes no nightly
+#    on a day without a new commit on develop, or when its release fails; MetaProSIP
+#    then publishes none either, instead of waiting for an archive folder that never
+#    appears. To send it by hand:
+#      gh api repos/OpenMS/OpenMS-MetaProSIP/dispatches -f event_type=openms-core-nightly
+#    with a token that may dispatch workflows in this repository. OpenMS sends
+#    client_payload.version, the date YYYY.MM.DD of its nightly (default: the date of
+#    this run): MetaProSIP is built on that folder of the archive and uploaded next to
+#    it, also when the run starts after midnight UTC. An optional client_payload.ref
+#    (e.g. -f 'client_payload[ref]=develop') also runs the source build and tests
+#    against that OpenMS branch, tag or commit.
+#  - workflow_dispatch: the source build and tests against a given OpenMS branch, tag
+#    or commit; the payloads, installers and documentation only if asked.
 on:
   schedule:
     - cron: "41 4 * * *"
+  repository_dispatch:
+    types: [openms-core-nightly]
   workflow_dispatch:
     inputs:
       core_ref:
         description: "Branch, tag or commit of OpenMS/OpenMS to build and test against"
         type: string
         default: "develop"
+      publish:
+        description: "Also build and deploy the payloads, the installers with their records and the documentation on today's OpenMS nightly"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
-# One run at a time, the next one waiting (the runs refresh the cached core).
+# One run of each kind at a time, the next one waiting: the source builds (they refresh
+# the cached core) and the publishing dispatches. One group for both would let a waiting
+# run of the one kind replace a waiting run of the other (GitHub keeps one pending run
+# per group), and that day's test or payloads would be lost.
 concurrency:
-  group: nightly-openms-core
+  group: nightly-openms-core-${{ (github.event_name == 'repository_dispatch' && !github.event.client_payload.ref) && 'publish' || 'test' }}
   cancel-in-progress: false
 
 jobs:
   test:
-    name: "Test against OpenMS ${{ inputs.core_ref || 'develop' }}"
+    name: "Test against OpenMS ${{ inputs.core_ref || github.event.client_payload.ref || 'develop' }}"
+    # the dispatch from the OpenMS release is for publishing; the schedule tests develop
+    if: ${{ github.event_name != 'repository_dispatch' || github.event.client_payload.ref }}
     uses: ./.github/workflows/test.yml
     with:
       core_mode: source
-      core_ref: ${{ inputs.core_ref || 'develop' }}
+      core_ref: ${{ inputs.core_ref || github.event.client_payload.ref || 'develop' }}
       core_exact: true
+    secrets: inherit
+
+  publish:
+    name: "Nightly Payloads, Installers and Documentation"
+    # only on top of OpenMS nightly installers that exist (see Triggers above)
+    if: ${{ github.event_name == 'repository_dispatch' || (github.event_name == 'workflow_dispatch' && inputs.publish) }}
+    uses: ./.github/workflows/release.yml
+    with:
+      deploy: true
+      core_version: ${{ github.event.client_payload.version || '' }}
     secrets: inherit

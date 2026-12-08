@@ -57,8 +57,10 @@ OpenMS-MetaProSIP/
 │   ├── topp/                  # MetaProSIP.cpp, executables.cmake (tool declarations)
 │   └── tests/topp/            # TOPP tests and their data, FuzzyDiff.ini, registry/INI checks
 ├── doc/                       # doxygen setup, main page, ToolDocumenter (generated .cli/.html)
-├── cmake/                     # find_openms, install and package macros (compiler settings and
-│                              # TOPP tool macros come from the OpenMS package, see below)
+├── cmake/                     # find_openms (compiler settings and TOPP tool macros come from the
+│                              # OpenMS package, see below), install and package macros; Windows/
+│                              # (NSIS script of the installer), MacOSX/ (signing, notarization),
+│                              # Modules/ (the Distribution file of the macOS installer)
 ├── tools/ci/                  # dependency scripts for CI and users; payload.py (runtime payload for
 │                              # OpenMS-Distribution), test_installed.sh (test of an installed MetaProSIP)
 └── .github/                   # CI: openms-core action (provides the OpenMS core), build, workflows
@@ -76,10 +78,28 @@ OpenMS-MetaProSIP/
 - **Compiler minimums and flags** (`openms_add_executable_compiler_flags()`, `add_asan_to_target()`)
   are those of OpenMS: `cmake/find_openms.cmake` includes the build settings of the OpenMS package
   (`OPENMS_BUILD_SETTINGS_FILE`, `OpenMSBuildSettings.cmake`); there is no copy here.
-- **CI core**: until a nightly without MetaProSIP exists, CI builds the core from source, from
-  OpenMS `develop` (`.github/actions/openms-core`, default mode `source`; `OPENMS_CORE_DEFAULT_REF`
-  in `.github/workflows/test.yml`). Switch the default mode to `sdk` once a nightly SDK and
-  installer from after OpenMS/OpenMS#11036 are published.
+- **CI core**: the published nightly SDK and installer of OpenMS (`.github/actions/openms-core`,
+  default mode `sdk`; on Windows Boost then comes from the runner's vcpkg). The nightly workflow
+  and a dispatch with `core_ref` build OpenMS `develop` (or that ref) from source instead
+  (`OPENMS_CORE_DEFAULT_REF` in `.github/workflows/test.yml`).
+- **Publishing**: `.github/workflows/release.yml` builds against the SDK of one archive folder
+  (`nightly/<date>` on the `openms-core-nightly` dispatch from the OpenMS release workflow,
+  `release/X.Y.Z` for a tag `vX.Y.Z`) and uploads the Linux payloads (with documentation) and
+  the Windows/macOS installers to `/OpenMSInstaller/<channel>/<folder>/` and the documentation
+  to `/Documentation/<channel>/<folder>/html-metaprosip` (needs the `ARCHIVE_RRSYNC_*` secrets;
+  the macOS installer is signed and notarized with the `APPLE_*` secrets, otherwise signed ad
+  hoc). It never touches the `latest` links of the archive. A pull request that changes the
+  packaging (`cmake/package_*.cmake`, `cmake/Windows`, `cmake/MacOSX`, ...) runs it against
+  `nightly/latest` as a dry run, without uploads.
+- **Installers** (`PACKAGE_TYPE` `nsis`, `pkg`) are add-ons to the OpenMS installer of the same
+  version and install into its folder, like those of OpenMS-TOPP-GUI. The Windows uninstaller
+  must stay `uninstall-<name>.exe`: the OpenMS uninstaller runs every `uninstall-*.exe` of its
+  folder before it removes the core. Each published installer has a record `<installer>.json`
+  (format 1, also written by OpenMS-TOPP-GUI) with the sha256 of the OpenMS installer whose SDK
+  it was built against (the openms-core action compares the build identity of the core library
+  in the SDK and the installation, `core_build_id.py`, because a folder can hold two builds of
+  the same day with one version string); the smoke test installs exactly that one, and the
+  bundles of OpenMS-Distribution check it.
 
 ## Guidelines
 

@@ -1,0 +1,7 @@
+Welcome to the installation of MetaProSIP.
+
+MetaProSIP - detection of labeled peptides and inference of stable isotope incorporation in protein-SIP experiments
+
+MetaProSIP requires OpenMS of the same version, which has to be installed first.
+
+For more information visit our website at www.OpenMS.de.

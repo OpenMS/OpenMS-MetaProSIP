@@ -1,9 +1,11 @@
 name: "Build and Test"
 
 # Builds and tests OpenMS-MetaProSIP against an OpenMS core without MetaProSIP; where
-# the core comes from is decided by .github/actions/openms-core (default: built from
-# OPENMS_CORE_DEFAULT_REF below, the newest cached build of it for pushes and pull
-# requests).
+# the core comes from is decided by .github/actions/openms-core (default, also for pushes
+# and pull requests: the published nightly SDK and installer; on Windows Boost then comes
+# from the runner's vcpkg). With core_mode=source or a core_ref (the nightly workflow),
+# OpenMS is built from OPENMS_CORE_DEFAULT_REF below or that ref, from the newest cached
+# build of it unless core_exact is set.
 on:
   workflow_dispatch:
     inputs:
@@ -62,8 +64,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # The OpenMS branch the core is built from when no core_ref is given: develop, which
-  # no longer contains MetaProSIP since OpenMS/OpenMS#11036 (9ad3eeb6).
+  # The OpenMS branch a core built from source is built from when no core_ref is given
+  # (core_mode=source, e.g. the nightly workflow): develop, which no longer contains
+  # MetaProSIP since OpenMS/OpenMS#11036 (9ad3eeb6). By default the core is the published
+  # nightly SDK and installer (.github/actions/openms-core).
   OPENMS_CORE_DEFAULT_REF: develop
 
 jobs:
