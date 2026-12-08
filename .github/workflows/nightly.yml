@@ -26,6 +26,9 @@ name: "Nightly"
 #    against that OpenMS branch, tag or commit.
 #  - workflow_dispatch: the source build and tests against a given OpenMS branch, tag
 #    or commit; the payloads, installers and documentation only if asked.
+#
+# A failure of a run that nobody started by hand (the schedule, the dispatch) opens an
+# issue assigned to the maintainers (job 'report'), since nobody watches these runs.
 on:
   schedule:
     - cron: "41 4 * * *"
@@ -74,3 +77,95 @@ jobs:
       deploy: true
       core_version: ${{ github.event.client_payload.version || '' }}
     secrets: inherit
+
+  # One issue per kind of run ('test', 'publish') while it fails: the first failure opens
+  # it, assigned to the logins in the repository variable NIGHTLY_FAILURE_ASSIGNEES
+  # (comma-separated; default timosachsenberg), each further failure adds a comment, and
+  # the next successful run of that kind closes it. Runs started by hand are watched by
+  # whoever started them, and a cancelled or skipped kind changes nothing.
+  report:
+    name: "Report Failures"
+    needs: [test, publish]
+    if: ${{ always() && github.event_name != 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read   # the failed jobs of this run, for the issue
+      issues: write
+    steps:
+      - name: Open, Update or Close the Failure Issues
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+          ASSIGNEES: ${{ vars.NIGHTLY_FAILURE_ASSIGNEES || 'timosachsenberg' }}
+          TEST_RESULT: ${{ needs.test.result }}
+          PUBLISH_RESULT: ${{ needs.publish.result }}
+          TEST_JOB: ${{ format('Test against OpenMS {0}', github.event.client_payload.ref || 'develop') }}
+          PUBLISH_JOB: "Nightly Payloads, Installers and Documentation"
+          CORE_REF: ${{ github.event.client_payload.ref || 'develop' }}
+          CORE_VERSION: ${{ github.event.client_payload.version || 'of today' }}
+        run: |
+          set -euo pipefail
+
+          # the jobs of this run that failed and belong to the calling job <prefix>
+          failed_jobs() {
+            gh api "repos/$REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" |
+              jq -r --arg prefix "$1" '.jobs[] | select((.conclusion == "failure" or .conclusion == "timed_out")
+                                              and (.name | startswith($prefix)))
+                                       | "- [\(.name)](\(.html_url))"'
+          }
+
+          # <result> <title> <job> <what>: open, comment on or close the issue <title>
+          report() {
+            local result=$1 title=$2 job=$3 what=$4 number body jobs
+            number=$(gh api "repos/$REPO/issues?state=open&per_page=100" |
+                       jq -r --arg title "$title" '[.[] | select(.pull_request == null and .title == $title
+                                                     and .user.login == "github-actions[bot]")][0].number // empty')
+            case "$result" in
+              failure)
+                jobs=$(failed_jobs "$job")
+                body=$(printf '%s\n\nRun: %s (%s)\n\nFailed jobs:\n%s\n' \
+                         "$what" "$RUN_URL" "$EVENT" "${jobs:-(none found; see the run)}")
+                if [[ -n "$number" ]]; then
+                  gh api "repos/$REPO/issues/$number/comments" -f body="Failed again. $body" >/dev/null
+                  echo "Commented on issue #$number: $title"
+                else
+                  body+=$'\n\n'"Opened by \`.github/workflows/nightly.yml\`: a further failure adds a comment, the next successful run closes this issue."
+                  local args=(-f title="$title" -f body="$body")
+                  local login
+                  for login in ${ASSIGNEES//,/ }; do
+                    args+=(-f "assignees[]=$login")
+                  done
+                  local issue assigned
+                  issue=$(gh api "repos/$REPO/issues" "${args[@]}")
+                  number=$(jq -r .number <<<"$issue")
+                  echo "Opened issue #$number: $title"
+                  # GitHub drops assignees it does not accept without an error
+                  assigned=$(jq '.assignees | length' <<<"$issue")
+                  if [[ -n "${ASSIGNEES//[, ]/}" && "$assigned" == 0 ]]; then
+                    args=()
+                    for login in ${ASSIGNEES//,/ }; do
+                      args+=(-f "assignees[]=$login")
+                    done
+                    assigned=$(gh api "repos/$REPO/issues/$number/assignees" "${args[@]}" --jq '.assignees | length')
+                    [[ "$assigned" != 0 ]] || echo "::warning::Issue #$number could not be assigned to $ASSIGNEES"
+                  fi
+                fi
+                ;;
+              success)
+                if [[ -n "$number" ]]; then
+                  gh api "repos/$REPO/issues/$number/comments" -f body="Fixed: run $RUN_URL ($EVENT) succeeded." >/dev/null
+                  gh api -X PATCH "repos/$REPO/issues/$number" -f state=closed -f state_reason=completed >/dev/null
+                  echo "Closed issue #$number: $title"
+                fi
+                ;;
+            esac
+          }
+
+          report "$TEST_RESULT" "Nightly: MetaProSIP fails against OpenMS $CORE_REF" "$TEST_JOB" \
+            "MetaProSIP does not build or pass its tests against OpenMS $CORE_REF, built from source. Usually a change of the OpenMS API that MetaProSIP has to follow."
+          report "$PUBLISH_RESULT" "Nightly: the MetaProSIP payloads, installers or documentation fail" "$PUBLISH_JOB" \
+            "Building, testing or uploading the payloads, installers or documentation of MetaProSIP on the OpenMS nightly $CORE_VERSION failed."

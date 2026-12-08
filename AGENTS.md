@@ -82,6 +82,10 @@ OpenMS-MetaProSIP/
   default mode `sdk`; on Windows Boost then comes from the runner's vcpkg). The nightly workflow
   and a dispatch with `core_ref` build OpenMS `develop` (or that ref) from source instead
   (`OPENMS_CORE_DEFAULT_REF` in `.github/workflows/test.yml`).
+- **Nightly failures**: a failed scheduled or dispatched run of `.github/workflows/nightly.yml`
+  opens an issue (one per kind: the source build against OpenMS develop, the publishing on the
+  OpenMS nightly) assigned to the logins in the repository variable `NIGHTLY_FAILURE_ASSIGNEES`
+  (default `timosachsenberg`); further failures comment on it, the next successful run closes it.
 - **Publishing**: `.github/workflows/release.yml` builds against the SDK of one archive folder
   (`nightly/<date>` on the `openms-core-nightly` dispatch from the OpenMS release workflow,
   `release/X.Y.Z` for a tag `vX.Y.Z`) and uploads the Linux payloads (with documentation) and
