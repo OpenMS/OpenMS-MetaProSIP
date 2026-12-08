@@ -80,9 +80,10 @@ OpenMS-MetaProSIP/
   are those of OpenMS: `cmake/find_openms.cmake` includes the build settings of the OpenMS package
   (`OPENMS_BUILD_SETTINGS_FILE`, `OpenMSBuildSettings.cmake`); there is no copy here.
 - **CI core**: the published nightly SDK and installer of OpenMS (`.github/actions/openms-core`,
-  default mode `sdk`; on Windows Boost then comes from the runner's vcpkg). The nightly workflow
-  and a dispatch with `core_ref` build OpenMS `develop` (or that ref) from source instead
-  (`OPENMS_CORE_DEFAULT_REF` in `.github/workflows/test.yml`).
+  default mode `sdk`). The nightly workflow (on the dispatch of each OpenMS nightly, and daily
+  on its schedule as a backstop, which GitHub disables after 60 days without activity in the
+  repository) and a dispatch with `core_ref` build OpenMS `develop` (or that ref) from source
+  instead (`OPENMS_CORE_DEFAULT_REF` in `.github/workflows/test.yml`).
 - **Nightly failures**: a failed scheduled run of `.github/workflows/nightly.yml`, or one
   dispatched by OpenMS, opens an issue (one per kind: the source build against OpenMS develop,
   the publishing on the OpenMS nightly) assigned to the logins in the repository variable

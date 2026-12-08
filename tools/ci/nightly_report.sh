@@ -29,9 +29,10 @@ set -euo pipefail
 marker="<!-- nightly-report: $KIND -->"
 
 # The open issues of this kind, the oldest first (a duplicate is possible if someone copied
-# the marker into another issue; a success closes them all).
+# the marker into another issue; a success closes them all). All pages: the list holds the
+# open pull requests too, newest first, so the issue can be beyond the first page.
 open_issues() {
-  gh api "repos/$REPO/issues?state=open&per_page=100" |
+  gh api --paginate "repos/$REPO/issues?state=open&per_page=100" |
     jq -r --arg marker "$marker" '.[] | select(.pull_request == null and .user.login == "github-actions[bot]"
                                              and ((.body // "") | contains($marker))) | .number' |
     sort -n

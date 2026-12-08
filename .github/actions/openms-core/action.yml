@@ -14,11 +14,7 @@ description: >-
             per runner type.
     sdk     download the OpenMS SDK of a nightly or release from archive.openms.de
             and install the OpenMS installer of the same folder silently (the SDK has
-            no TOPP tools and no example data). The SDK has no Boost either, which
-            MetaProSIP needs (Boost.Math): Linux and macOS have it from the system
-            packages (tools/ci/deps-*.sh), Windows gets boost-math from the vcpkg of
-            the runner (cached), added to prefix_path as a source build adds its vcpkg
-            tree.
+            no TOPP tools and no example data).
 
   THE DEFAULT MODE (used when 'mode' is empty) is set in the first step below,
   DEFAULT_MODE: 'sdk', the published nightly (or release) of OpenMS: the nightlies
@@ -143,9 +139,6 @@ runs:
           echo "core_dir=$tmp/openms-core"
           echo "build_dir=$tmp/openms-core-build"
           echo "download_dir=$tmp/openms-core-download"
-          # sdk, Windows: Boost from the vcpkg of the runner (not below core_dir, which
-          # the extraction of the SDK empties)
-          echo "boost_dir=$tmp/openms-core-boost"
         } >>"$GITHUB_OUTPUT"
 
     ############################################################################
@@ -559,66 +552,11 @@ runs:
         if (-not (Test-Path (Join-Path $target 'bin'))) { throw "The OpenMS installer left no $target\bin" }
         "install_dir=C:/OpenMS-core" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
-    # Boost for an SDK build on Windows (see the description of this action): boost-math
-    # with its dependencies, header-only, from the vcpkg of the runner, kept in the Actions
-    # cache per vcpkg revision.
-    - name: Find the vcpkg of the Runner (Windows, sdk)
-      id: boost-vcpkg
-      if: steps.setup.outputs.mode == 'sdk' && inputs.sdk == 'true' && runner.os == 'Windows'
-      shell: bash
-      run: |
-        set -euo pipefail
-        if [[ -z "${VCPKG_INSTALLATION_ROOT:-}" || ! -x "$VCPKG_INSTALLATION_ROOT/vcpkg.exe" ]]; then
-          echo >&2 "ERROR: the runner has no vcpkg (VCPKG_INSTALLATION_ROOT), from which an SDK build gets Boost"
-          exit 1
-        fi
-        root=$(cygpath -m "$VCPKG_INSTALLATION_ROOT")
-        echo "root=$root" >>"$GITHUB_OUTPUT"
-        echo "revision=$(git -C "$root" rev-parse HEAD)" >>"$GITHUB_OUTPUT"
-
-    - name: Restore Boost (Windows, sdk)
-      id: boost-cache
-      if: steps.boost-vcpkg.outcome == 'success'
-      uses: actions/cache/restore@v5
-      with:
-        path: ${{ steps.setup.outputs.boost_dir }}
-        key: boost-math-v1-${{ runner.os }}-${{ runner.arch }}-vcpkg-${{ steps.boost-vcpkg.outputs.revision }}
-
-    - name: Install Boost (Windows, sdk)
-      if: steps.boost-vcpkg.outcome == 'success' && steps.boost-cache.outputs.cache-hit != 'true'
-      shell: bash
-      env:
-        VCPKG_ROOT_DIR: ${{ steps.boost-vcpkg.outputs.root }}
-        BOOST_DIR: ${{ steps.setup.outputs.boost_dir }}
-      run: |
-        set -euo pipefail
-        rm -rf "$BOOST_DIR"
-        # classic mode: run outside any folder with a vcpkg.json (the checkout)
-        cd "$RUNNER_TEMP"
-        "$VCPKG_ROOT_DIR/vcpkg.exe" install boost-math:x64-windows \
-          "--x-install-root=$BOOST_DIR" --clean-after-build
-        # find_package(Boost CONFIG) of cmake/find_openms.cmake needs the package configuration
-        config=$(find "$BOOST_DIR/x64-windows/share" -maxdepth 2 \( -iname 'BoostConfig.cmake' -o -iname 'boost-config.cmake' \) | head -n 1)
-        if [[ -z "$config" ]]; then
-          echo >&2 "ERROR: vcpkg installed no BoostConfig.cmake into $BOOST_DIR/x64-windows/share:"
-          ls >&2 "$BOOST_DIR/x64-windows/share"
-          exit 1
-        fi
-        echo "Boost for the SDK build: $config"
-
-    - name: Save Boost (Windows, sdk)
-      if: steps.boost-vcpkg.outcome == 'success' && steps.boost-cache.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v5
-      with:
-        path: ${{ steps.setup.outputs.boost_dir }}
-        key: ${{ steps.boost-cache.outputs.cache-primary-key }}
-
     - name: Describe the Core (sdk)
       id: sdk-result
       if: steps.setup.outputs.mode == 'sdk'
       shell: bash
       env:
-        BOOST_PREFIX: ${{ steps.boost-vcpkg.outcome == 'success' && format('{0}/x64-windows', steps.setup.outputs.boost_dir) || '' }}
         SDK_DIR: ${{ steps.sdk-extract.outputs.sdk_dir }}
         INSTALL_DIR: ${{ steps.install-linux.outputs.install_dir }}${{ steps.install-macos.outputs.install_dir }}${{ steps.install-windows.outputs.install_dir }}
         FULLSTRING: ${{ steps.sdk-resolve.outputs.version_fullstring }}
@@ -657,12 +595,8 @@ runs:
           echo "The SDK and the installation are one build of OpenMS: $sdk_id"
         fi
         echo "Using OpenMS $FULLSTRING: SDK ${SDK_DIR:-(none)}, installation $INSTALL_DIR"
-        prefix_path=$SDK_DIR
-        if [[ -n "$BOOST_PREFIX" ]]; then
-          prefix_path="$prefix_path;$BOOST_PREFIX"
-        fi
         {
-          echo "prefix_path=$prefix_path"
+          echo "prefix_path=$SDK_DIR"
           echo "bin_dir=$bin_dir"
           echo "examples_dir=$INSTALL_DIR/share/OpenMS/examples"
           echo "version_fullstring=$FULLSTRING"
