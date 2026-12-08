@@ -62,7 +62,8 @@ OpenMS-MetaProSIP/
 │                              # (NSIS script of the installer), MacOSX/ (signing, notarization),
 │                              # Modules/ (the Distribution file of the macOS installer)
 ├── tools/ci/                  # dependency scripts for CI and users; payload.py (runtime payload for
-│                              # OpenMS-Distribution), test_installed.sh (test of an installed MetaProSIP)
+│                              # OpenMS-Distribution), test_installed.sh (test of an installed MetaProSIP),
+│                              # nightly_report.sh (the issues of failed nightly runs)
 └── .github/                   # CI: openms-core action (provides the OpenMS core), build, workflows
 ```
 
@@ -82,6 +83,14 @@ OpenMS-MetaProSIP/
   default mode `sdk`; on Windows Boost then comes from the runner's vcpkg). The nightly workflow
   and a dispatch with `core_ref` build OpenMS `develop` (or that ref) from source instead
   (`OPENMS_CORE_DEFAULT_REF` in `.github/workflows/test.yml`).
+- **Nightly failures**: a failed scheduled run of `.github/workflows/nightly.yml`, or one
+  dispatched by OpenMS, opens an issue (one per kind: the source build against OpenMS develop,
+  the publishing on the OpenMS nightly) assigned to the logins in the repository variable
+  `NIGHTLY_FAILURE_ASSIGNEES` (default `timosachsenberg`); further failures comment on it, the
+  next successful run closes it (`tools/ci/nightly_report.sh`). A job that runs out of time
+  counts as failed. The issue is found by a hidden marker in its body, so it may be renamed.
+  A `workflow_dispatch`, a dispatch with `client_payload.ref` and runs in forks report nothing;
+  a dispatch without it, also one sent by hand, reports like the one from OpenMS.
 - **Publishing**: `.github/workflows/release.yml` builds against the SDK of one archive folder
   (`nightly/<date>` on the `openms-core-nightly` dispatch from the OpenMS release workflow,
   `release/X.Y.Z` for a tag `vX.Y.Z`) and uploads the Linux payloads (with documentation) and
