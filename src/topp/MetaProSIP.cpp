@@ -36,10 +36,6 @@
 #include <OpenMS/DATASTRUCTURES/ListUtils.h>
 #include <OpenMS/SYSTEM/File.h>
 #include <OpenMS/SYSTEM/SystemSettings.h>
-
-
-#include <boost/math/distributions/normal.hpp>
-
 #include <OpenMS/SYSTEM/ExternalProcess.h>
 
 #include <algorithm>
@@ -54,7 +50,6 @@
 
 using namespace OpenMS;
 using namespace std;
-using boost::math::normal;
 
 typedef map<double, double> MapRateToScoreType;
 typedef pair<double, vector<double> > IsotopePattern;
@@ -408,8 +403,7 @@ public:
       double sum = 0;
       for (MapRateToScoreType::const_iterator mit = hist.begin(); mit != hist.end(); ++mit)
       {
-        normal s(mit->first, 2.0);
-        sum += mit->second * pdf(s, (double)i);
+        sum += mit->second * normalPDF_((double)i, mit->first, 2.0);
       }
       density[i] = sum;
     }
@@ -471,6 +465,18 @@ public:
     return clusters;
   }
 
+private:
+  /// The density of the normal distribution with mean @p mean and standard deviation @p sd
+  /// at @p x: the kernel of the density estimation in getRIAClusterCenter(). The same
+  /// arithmetic in the same order as boost::math::pdf(boost::math::normal(mean, sd), x),
+  /// which computed it before, so the results stay the same to the last bit.
+  static double normalPDF_(double x, double mean, double sd)
+  {
+    double exponent = x - mean;
+    exponent *= -exponent;
+    exponent /= 2 * sd * sd;
+    return std::exp(exponent) / (sd * std::sqrt(2 * Constants::PI));
+  }
 };
 
 /// Run an R script and return the exit status. Optionally capture merged output.

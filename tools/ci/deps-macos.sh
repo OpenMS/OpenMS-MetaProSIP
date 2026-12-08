@@ -48,11 +48,9 @@ function brew() {
 # Update the package index:
 brew update
 
-# Build tools and Boost (headers only: MetaProSIP uses Boost.Math; Boost is private to the
-# OpenMS library):
+# Build tools:
 brew install \
-  ninja \
-  boost
+  ninja
 
 # libomp: the OpenMP runtime of an OpenMS built from source with Homebrew's libomp
 # (the macOS presets point OpenMP_ROOT at /opt/homebrew/opt/libomp). The OpenMS SDK
