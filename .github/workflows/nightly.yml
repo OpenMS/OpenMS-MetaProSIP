@@ -27,8 +27,8 @@ name: "Nightly"
 #  - workflow_dispatch: the source build and tests against a given OpenMS branch, tag
 #    or commit; the payloads, installers and documentation only if asked.
 #
-# A failure of a run that nobody started by hand (the schedule, the dispatch from OpenMS)
-# opens an issue assigned to the maintainers (job 'report'), since nobody watches these runs.
+# A failure of an automatic run (the schedule, the dispatch from OpenMS) opens an issue
+# assigned to the maintainers (job 'report'), since nobody watches these runs.
 on:
   schedule:
     - cron: "41 4 * * *"
@@ -83,8 +83,9 @@ jobs:
   # NIGHTLY_FAILURE_ASSIGNEES (comma-separated; default timosachsenberg), each further
   # failure adds a comment, and the next successful run of that kind closes it. A job that
   # runs out of time counts as a failure; otherwise a cancelled or skipped kind changes
-  # nothing. Only the runs nobody watches report: the schedule and the dispatch from OpenMS
-  # (without client_payload.ref), never a run started by hand and never in a fork.
+  # nothing. Only the automatic runs report: the schedule and a dispatch without
+  # client_payload.ref (the one from OpenMS, or one sent by hand in its place); never a
+  # workflow_dispatch, a dispatch with client_payload.ref, or a run in a fork.
   report:
     name: "Report Failures"
     needs: [test, publish]

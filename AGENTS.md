@@ -89,8 +89,8 @@ OpenMS-MetaProSIP/
   `NIGHTLY_FAILURE_ASSIGNEES` (default `timosachsenberg`); further failures comment on it, the
   next successful run closes it (`tools/ci/nightly_report.sh`). A job that runs out of time
   counts as failed. The issue is found by a hidden marker in its body, so it may be renamed.
-  Runs started by hand (`workflow_dispatch`, a dispatch with `client_payload.ref`) and runs in
-  forks report nothing.
+  A `workflow_dispatch`, a dispatch with `client_payload.ref` and runs in forks report nothing;
+  a dispatch without it, also one sent by hand, reports like the one from OpenMS.
 - **Publishing**: `.github/workflows/release.yml` builds against the SDK of one archive folder
   (`nightly/<date>` on the `openms-core-nightly` dispatch from the OpenMS release workflow,
   `release/X.Y.Z` for a tag `vX.Y.Z`) and uploads the Linux payloads (with documentation) and
