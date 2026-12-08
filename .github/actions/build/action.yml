@@ -31,6 +31,12 @@ inputs:
     description: "Further arguments for the configure step (one per line)"
     required: false
     default: ""
+  artifact_prefix:
+    description: >-
+      Prefix of the name of the artifact with the outputs of failed tests: the nightly
+      workflow runs test.yml and release.yml in one run, where a name can be used once
+    required: false
+    default: ""
   macosx_deployment_target:
     description: "The oldest macOS the binaries run on (-mmacosx-version-min), as for OpenMS."
     default: "15.0"
@@ -245,7 +251,7 @@ runs:
       if: ${{ failure() && steps.test.outcome == 'failure' }}
       uses: actions/upload-artifact@v4
       with:
-        name: test-outputs-${{ runner.os }}-${{ runner.arch }}-${{ inputs.compiler }}
+        name: ${{ inputs.artifact_prefix }}test-outputs-${{ runner.os }}-${{ runner.arch }}-${{ inputs.compiler }}
         path: build/${{ steps.preset.outputs.name }}/src/tests/topp/tmp_path
         if-no-files-found: warn
 

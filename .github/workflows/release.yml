@@ -252,6 +252,7 @@ jobs:
           prefix_path: ${{ steps.core.outputs.prefix_path }};${{ steps.deps.outputs.cmake_prefix }}
           topp_bin_dir: ${{ steps.core.outputs.bin_dir }}
           core_version_fullstring: ${{ steps.core.outputs.version_fullstring }}
+          artifact_prefix: release-
           cmake_args: |
             -DENABLE_DOCS=ON
             ${{ steps.tagfile.outputs.cmake_args }}
@@ -274,12 +275,14 @@ jobs:
         shell: bash
         run: echo "::warning::The documentation could not be built; the payload for Linux ${{ matrix.arch }} does not contain it and none is uploaded from it."
 
-      # One copy of the html for the archive (deploy-docs below).
+      # One copy of the html for the archive (deploy-docs below). The artifacts of this
+      # workflow start with 'release-' where test.yml uploads one of the same kind: the
+      # nightly workflow runs both in one run, where an artifact name can be used once.
       - name: Upload the Documentation
         if: steps.doc.outcome == 'success' && matrix.arch == 'x86_64'
         uses: actions/upload-artifact@v4
         with:
-          name: documentation-metaprosip
+          name: release-documentation-metaprosip
           path: build/${{ steps.build.outputs.preset }}/doc/html-metaprosip
           if-no-files-found: error
 
@@ -397,6 +400,7 @@ jobs:
           prefix_path: ${{ steps.core.outputs.prefix_path }};${{ steps.deps.outputs.cmake_prefix }}
           topp_bin_dir: ${{ steps.core.outputs.bin_dir }}
           core_version_fullstring: ${{ steps.core.outputs.version_fullstring }}
+          artifact_prefix: release-
           cmake_args: |
             -DENABLE_DOCS=ON
             ${{ steps.tagfile.outputs.cmake_args }}
@@ -844,7 +848,7 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: documentation-metaprosip
+          name: release-documentation-metaprosip
           path: ${{ github.workspace }}/html-metaprosip
 
       - name: Upload the Documentation
