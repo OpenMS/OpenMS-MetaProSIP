@@ -54,11 +54,11 @@ permissions:
   contents: read
 
 # One job of each kind at a time across the runs of this workflow, the next one waiting:
-# the source builds (they refresh the cached core), the publishing and the reports. The
-# groups are those of the jobs, not of the runs, since a dispatch runs a source build and
-# the publishing at once. One group for two kinds would let a waiting job of the one kind
-# replace a waiting job of the other (GitHub keeps one pending job per group), and that
-# day's test or payloads would be lost.
+# the source builds (they refresh the cached core), the publishing and the reports of each
+# kind. The groups are those of the jobs, not of the runs, since a dispatch runs a source
+# build and the publishing at once. One group for two kinds would let a waiting job of the
+# one kind replace a waiting job of the other (GitHub keeps one pending job per group), and
+# that day's test or payloads would be lost.
 jobs:
   test:
     name: "Test against OpenMS ${{ inputs.core_ref || github.event.client_payload.ref || 'develop' }}"
@@ -93,17 +93,21 @@ jobs:
   # nothing. Only the automatic runs report: the schedule and a dispatch without
   # client_payload.ref (the one from OpenMS, or one sent by hand in its place); never a
   # workflow_dispatch, a dispatch with client_payload.ref, or a run in a fork.
-  report:
-    name: "Report Failures"
-    needs: [test, publish]
+  #
+  # One report job per kind, each right after its job: a report of the test that waited
+  # for the publishing of its run could come after the report of a newer test (the next
+  # test starts when this one ends) and close the issue that newer test opened. Each kind
+  # has its own group, one report at a time, so that two reports that both find no open
+  # issue of a failed kind do not both open one; one group for both kinds would let a
+  # waiting report of the one kind replace a waiting report of the other.
+  report-test:
+    name: "Report Failures (Test)"
+    needs: test
     if: >-
       ${{ always() && github.repository == 'OpenMS/OpenMS-MetaProSIP' &&
       github.event_name != 'workflow_dispatch' && !github.event.client_payload.ref }}
-    # the reports of a scheduled run and a dispatch can come at the same time, and both may
-    # find no open issue of a kind that failed in both: one at a time, so only the first
-    # opens it
     concurrency:
-      group: nightly-openms-core-report
+      group: nightly-openms-core-report-test
       cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
@@ -111,25 +115,21 @@ jobs:
       actions: read   # the jobs of this run, for the issue
       checks: read    # their annotations: a job that ran out of time ends as 'cancelled'
       issues: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      REPO: ${{ github.repository }}
-      RUN_ID: ${{ github.run_id }}
-      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-      EVENT: ${{ github.event_name }}
-      ASSIGNEES: ${{ vars.NIGHTLY_FAILURE_ASSIGNEES || 'timosachsenberg' }}
     steps:
       - uses: actions/checkout@v6
-        id: checkout
         with:
           sparse-checkout: tools/ci
           persist-credentials: false
 
-      # one step per kind, so that an error in the one still lets the other report
       - name: Report the Source Build against OpenMS develop
-        if: ${{ always() && steps.checkout.outcome == 'success' }}
         run: bash tools/ci/nightly_report.sh
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+          ASSIGNEES: ${{ vars.NIGHTLY_FAILURE_ASSIGNEES || 'timosachsenberg' }}
           KIND: test
           RESULT: ${{ needs.test.result }}
           JOB: "Test against OpenMS develop"
@@ -138,10 +138,37 @@ jobs:
             MetaProSIP does not build or pass its tests against OpenMS develop, built from
             source. Usually a change of the OpenMS API that MetaProSIP has to follow.
 
+  report-publish:
+    name: "Report Failures (Publish)"
+    needs: publish
+    if: >-
+      ${{ always() && needs.publish.result != 'skipped' &&
+      github.repository == 'OpenMS/OpenMS-MetaProSIP' &&
+      github.event_name != 'workflow_dispatch' && !github.event.client_payload.ref }}
+    concurrency:
+      group: nightly-openms-core-report-publish
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read  # the script
+      actions: read   # the jobs of this run, for the issue
+      checks: read    # their annotations: a job that ran out of time ends as 'cancelled'
+      issues: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: tools/ci
+          persist-credentials: false
+
       - name: Report the Payloads, Installers and Documentation
-        if: ${{ always() && steps.checkout.outcome == 'success' }}
         run: bash tools/ci/nightly_report.sh
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+          ASSIGNEES: ${{ vars.NIGHTLY_FAILURE_ASSIGNEES || 'timosachsenberg' }}
           KIND: publish
           RESULT: ${{ needs.publish.result }}
           JOB: "Nightly Payloads, Installers and Documentation"

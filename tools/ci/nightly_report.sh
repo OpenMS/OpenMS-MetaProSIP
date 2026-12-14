@@ -7,7 +7,7 @@
 # $Authors: Timo Sachsenberg $
 # --------------------------------------------------------------------------
 #
-# Keeps the issue of one kind of nightly run (job 'report' of .github/workflows/nightly.yml)
+# Keeps the issue of one kind of nightly run (jobs 'report-*' of .github/workflows/nightly.yml)
 # up to date with the result of that kind's job in this run: a failure opens the issue
 # (assigned to $ASSIGNEES) or comments on it, a success closes it. A job that ran out of
 # time ends as 'cancelled' and counts as a failure; any other cancelled or skipped run
