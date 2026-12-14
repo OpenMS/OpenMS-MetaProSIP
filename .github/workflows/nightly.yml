@@ -33,7 +33,8 @@ name: "Nightly"
 #    or commit; the payloads, installers and documentation only if asked.
 #
 # A failure of an automatic run (the schedule, the dispatch from OpenMS) opens an issue
-# assigned to the maintainers (job 'report'), since nobody watches these runs.
+# assigned to the maintainers (jobs 'report-test' and 'report-publish'), since nobody
+# watches these runs.
 on:
   schedule:
     - cron: "41 4 * * *"
@@ -110,6 +111,8 @@ jobs:
       group: nightly-openms-core-report-test
       cancel-in-progress: false
     runs-on: ubuntu-latest
+    # a hanging API call must not hold the group of this kind's reports for GitHub's 6 hours
+    timeout-minutes: 10
     permissions:
       contents: read  # the script
       actions: read   # the jobs of this run, for the issue
@@ -149,6 +152,8 @@ jobs:
       group: nightly-openms-core-report-publish
       cancel-in-progress: false
     runs-on: ubuntu-latest
+    # a hanging API call must not hold the group of this kind's reports for GitHub's 6 hours
+    timeout-minutes: 10
     permissions:
       contents: read  # the script
       actions: read   # the jobs of this run, for the issue
