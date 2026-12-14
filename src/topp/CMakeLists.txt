@@ -23,6 +23,3 @@ foreach(i ${TOPP_TOOLS})
   openms_link_mimalloc(${i})
   install_tool(${i})
 endforeach()
-
-## Boost is private to the OpenMS library; MetaProSIP uses Boost.Math (header-only)
-target_link_libraries(MetaProSIP Boost::boost)

@@ -1,6 +1,6 @@
 name: "Install the Dependencies of OpenMS-MetaProSIP"
 description: >-
-  The build tools, the Boost headers and ccache for building OpenMS-MetaProSIP.
+  The build tools and ccache for building OpenMS-MetaProSIP.
   The OpenMS core itself comes from the openms-core action.
 inputs:
   compiler:

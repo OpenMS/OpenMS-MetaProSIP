@@ -2,10 +2,9 @@ name: "Build and Test"
 
 # Builds and tests OpenMS-MetaProSIP against an OpenMS core without MetaProSIP; where
 # the core comes from is decided by .github/actions/openms-core (default, also for pushes
-# and pull requests: the published nightly SDK and installer; on Windows Boost then comes
-# from the runner's vcpkg). With core_mode=source or a core_ref (the nightly workflow),
-# OpenMS is built from OPENMS_CORE_DEFAULT_REF below or that ref, from the newest cached
-# build of it unless core_exact is set.
+# and pull requests: the published nightly SDK and installer). With core_mode=source or a
+# core_ref (the nightly workflow), OpenMS is built from OPENMS_CORE_DEFAULT_REF below or
+# that ref, from the newest cached build of it unless core_exact is set.
 on:
   workflow_dispatch:
     inputs:
@@ -143,7 +142,7 @@ jobs:
 
       - name: Upload the Documentation
         if: ${{ steps.doc.outcome == 'success' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: documentation-metaprosip
           path: build/${{ steps.build.outputs.preset }}/doc/html-metaprosip
@@ -198,7 +197,7 @@ jobs:
 
       - name: Upload the Runtime Payload
         if: ${{ steps.payload.outcome == 'success' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: MetaProSIP-payload-${{ runner.os }}-${{ runner.arch }}
           path: ${{ runner.temp }}/payload/

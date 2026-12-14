@@ -80,15 +80,18 @@ OpenMS-MetaProSIP/
   are those of OpenMS: `cmake/find_openms.cmake` includes the build settings of the OpenMS package
   (`OPENMS_BUILD_SETTINGS_FILE`, `OpenMSBuildSettings.cmake`); there is no copy here.
 - **CI core**: the published nightly SDK and installer of OpenMS (`.github/actions/openms-core`,
-  default mode `sdk`; on Windows Boost then comes from the runner's vcpkg). The nightly workflow
-  and a dispatch with `core_ref` build OpenMS `develop` (or that ref) from source instead
-  (`OPENMS_CORE_DEFAULT_REF` in `.github/workflows/test.yml`).
+  default mode `sdk`). The nightly workflow (on the dispatch of each OpenMS nightly, and daily
+  on its schedule as a backstop, which GitHub disables after 60 days without activity in the
+  repository) and a dispatch with `core_ref` build OpenMS `develop` (or that ref) from source
+  instead (`OPENMS_CORE_DEFAULT_REF` in `.github/workflows/test.yml`).
 - **Nightly failures**: a failed scheduled run of `.github/workflows/nightly.yml`, or one
   dispatched by OpenMS, opens an issue (one per kind: the source build against OpenMS develop,
   the publishing on the OpenMS nightly) assigned to the logins in the repository variable
   `NIGHTLY_FAILURE_ASSIGNEES` (default `timosachsenberg`); further failures comment on it, the
   next successful run closes it (`tools/ci/nightly_report.sh`). A job that runs out of time
-  counts as failed. The issue is found by a hidden marker in its body, so it may be renamed.
+  counts as failed. Each kind is reported by its own job right after its run, so a slow
+  publishing does not hold back the report of the source build. The issue is found by a hidden
+  marker in its body, so it may be renamed.
   A `workflow_dispatch`, a dispatch with `client_payload.ref` and runs in forks report nothing;
   a dispatch without it, also one sent by hand, reports like the one from OpenMS.
 - **Publishing**: `.github/workflows/release.yml` builds against the SDK of one archive folder

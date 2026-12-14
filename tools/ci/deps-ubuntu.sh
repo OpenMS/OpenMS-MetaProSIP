@@ -41,10 +41,6 @@ sudo apt-get -qq install -y \
   ninja-build \
   pkg-config
 
-# Boost (headers only: MetaProSIP uses Boost.Math; Boost is private to the OpenMS library):
-sudo apt-get -qq install -y \
-  libboost-dev
-
 # Optional documentation dependencies:
 if [ "$SKIP_DOC_DEPS" = false ]; then
   sudo apt-get -qq install -y \

@@ -55,14 +55,6 @@ message(STATUS "  shared data of that installation: ${OPENMS_DATA_DIR}")
 message(STATUS "  executables of that installation: ${OPENMS_BIN_DIR}")
 
 #------------------------------------------------------------------------------
-# Boost: private to the OpenMS library (no installed OpenMS header includes it), so
-# MetaProSIP, which uses Boost.Math, finds the headers itself.
-#------------------------------------------------------------------------------
-## CONFIG: BoostConfig.cmake, as OpenMS does (the FindBoost module is deprecated, CMP0167);
-## the minimum version is that of OpenMS (cmake/build_system_macros.cmake there).
-find_package(Boost 1.81.0 REQUIRED CONFIG)
-
-#------------------------------------------------------------------------------
 # Version strings of the packages
 #------------------------------------------------------------------------------
 set(OPENMS_CORE_VERSION_FULLSTRING "" CACHE STRING

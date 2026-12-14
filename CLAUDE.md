@@ -17,7 +17,6 @@ installed into its prefix. See `AGENTS.md`.
 - **FuzzyDiff** comes from OpenMS (`-DOPENMS_TOPP_BIN_DIR=<OpenMS>/bin`). The SDK has none: tests that
   need it are left out with a configure message, not failed.
 - **Running MetaProSIP from the build tree** needs `OPENMS_TOOL_REGISTRY_PATH=<build>/share/OpenMS/TOOLS`.
-- **Boost headers** are needed (Boost.Math); the OpenMS package does not provide them.
 
 ## Guidelines
 
