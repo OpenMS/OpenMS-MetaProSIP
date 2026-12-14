@@ -280,7 +280,7 @@ jobs:
       # nightly workflow runs both in one run, where an artifact name can be used once.
       - name: Upload the Documentation
         if: steps.doc.outcome == 'success' && matrix.arch == 'x86_64'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-documentation-metaprosip
           path: build/${{ steps.build.outputs.preset }}/doc/html-metaprosip
@@ -332,7 +332,7 @@ jobs:
           tools/ci/test_installed.sh "$prefix" "$GITHUB_WORKSPACE/src/tests/topp"
 
       - name: Upload the Runtime Payload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: payload-Linux-${{ matrix.arch }}
           path: ${{ runner.temp }}/payload/
@@ -561,7 +561,7 @@ jobs:
           cat "$installer.json"
 
       - name: Upload the Installer
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: installer-${{ runner.os }}-${{ runner.arch }}
           if-no-files-found: error
@@ -590,7 +590,7 @@ jobs:
           persist-credentials: false
 
       - name: Download the Installer
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: installer-${{ runner.os }}-${{ runner.arch }}
           path: ${{ runner.temp }}/installer
@@ -739,7 +739,7 @@ jobs:
           fi
 
       - name: Download the Payloads
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: payload-*
           merge-multiple: true
@@ -796,7 +796,7 @@ jobs:
           fi
 
       - name: Download the Installers
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: installer-*
           merge-multiple: true
@@ -846,7 +846,7 @@ jobs:
       - name: Download the Documentation
         id: download
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: release-documentation-metaprosip
           path: ${{ github.workspace }}/html-metaprosip

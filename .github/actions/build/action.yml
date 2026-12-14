@@ -249,7 +249,7 @@ runs:
     # expected ones without a local build.
     - name: Upload the Test Outputs
       if: ${{ failure() && steps.test.outcome == 'failure' }}
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: ${{ inputs.artifact_prefix }}test-outputs-${{ runner.os }}-${{ runner.arch }}-${{ inputs.compiler }}
         path: build/${{ steps.preset.outputs.name }}/src/tests/topp/tmp_path
